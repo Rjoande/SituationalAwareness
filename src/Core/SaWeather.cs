@@ -1,9 +1,10 @@
 namespace SituationalAwareness.Core
 {
 	/// <summary>
-	/// Weather states SA can report. Deliberately a short list, with no "overcast"
-	/// tier: the clear/cloudy boundary is already the weakest one, and a third
-	/// level would be invented rather than measured.
+	/// Weather states SA can report. Deliberately a short list. The sky itself
+	/// has three levels, and the middle one is a different KIND of cloud rather
+	/// than a finer coverage step: MostlyClear is a sky with only thin veils (or
+	/// very little of anything) in it, Cloudy one with real cloud decks.
 	/// </summary>
 	internal enum SaWeatherState
 	{
@@ -11,6 +12,9 @@ namespace SituationalAwareness.Core
 		/// (vacuum, wrong scene). The section hides rather than lying.</summary>
 		Unknown,
 		Clear,
+		/// <summary>High thin cloud, or a few scattered clouds: the sky is not
+		/// empty, but nothing in it blocks the sun for long.</summary>
+		MostlyClear,
 		Cloudy,
 		Fog,
 		Rain,
@@ -80,8 +84,20 @@ namespace SituationalAwareness.Core
 			}
 		}
 
-		/// <summary>Clear and cloudy are deliberately unmarked: a badge that shows
-		/// up in ordinary weather stops meaning anything.</summary>
+		/// <summary>
+		/// The three states that only describe the sky, with nothing reaching the
+		/// vessel. They share two rules: they are not worth a section on an
+		/// airless body, and they are the ones whose icon may change at night.
+		/// </summary>
+		internal static bool IsSkyOnly(SaWeatherState state)
+		{
+			return state == SaWeatherState.Clear
+				|| state == SaWeatherState.MostlyClear
+				|| state == SaWeatherState.Cloudy;
+		}
+
+		/// <summary>The sky-only states are deliberately unmarked: a badge that
+		/// shows up in ordinary weather stops meaning anything.</summary>
 		internal static SaWeatherSeverity SeverityOf(SaWeatherState state)
 		{
 			switch (state)
@@ -114,8 +130,8 @@ namespace SituationalAwareness.Core
 		public SaWeatherState RawState;
 		public SaWeatherForecast Forecast;
 		/// <summary>Optical depth of everything overhead: coverage x cloud-type
-		/// density x layer thickness, summed over the active non-FX layers.
-		/// Drives the clear/cloudy call.</summary>
+		/// density x the layer thickness still above the vessel, summed over the
+		/// active non-FX layers. Drives the clear / mostly clear / cloudy call.</summary>
 		public double SkyOpticalDepth;
 		/// <summary>EVE's own particle-field render gate at the vessel, 0..1:
 		/// whether EVE is drawing precipitation particles here, and how densely.

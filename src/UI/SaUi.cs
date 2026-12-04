@@ -1,3 +1,4 @@
+using KSP.UI;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -82,7 +83,51 @@ namespace SituationalAwareness.UI
 		{
 			GameObject go = new GameObject(name, typeof(RectTransform));
 			go.transform.SetParent(parent, false);
+			// A camera-space canvas is drawn by a camera with a culling mask, so
+			// every object must sit on the layer its canvas was given.
+			go.layer = parent.gameObject.layer;
 			return go;
+		}
+
+		/// <summary>
+		/// Moves a root canvas out of the overlay and into KSP's own UI camera
+		/// stack, <paramref name="depthBehind"/> units behind the stock dialog
+		/// canvas: above the flight UI, but under the pause menu and every other
+		/// stock popup. An overlay canvas cannot do that, since it is drawn after
+		/// every camera and so on top of all of them.
+		///
+		/// Everything is copied from the dialog canvas at runtime rather than
+		/// assumed, and same layer + same order + a slightly larger plane distance
+		/// lands behind it whether KSP separates its canvases by sorting or by
+		/// depth. Returns false, leaving the canvas an overlay, if the stock
+		/// canvas is not there or is not camera-space.
+		/// </summary>
+		public static bool PlaceBehindDialogs(Canvas canvas, float depthBehind)
+		{
+			UIMasterController master = UIMasterController.Instance;
+			Canvas dialogs = master != null ? master.dialogCanvas : null;
+			if (dialogs == null) return false;
+			Canvas root = dialogs.rootCanvas != null ? dialogs.rootCanvas : dialogs;
+			Camera camera = root.worldCamera;
+			if (root.renderMode != RenderMode.ScreenSpaceCamera || camera == null) return false;
+
+			canvas.renderMode = RenderMode.ScreenSpaceCamera;
+			canvas.worldCamera = camera;
+			canvas.sortingLayerID = dialogs.sortingLayerID;
+			float distance = root.planeDistance + depthBehind;
+			if (distance < camera.farClipPlane)
+			{
+				canvas.sortingOrder = dialogs.sortingOrder;
+				canvas.planeDistance = distance;
+			}
+			else
+			{
+				// No room behind the dialogs: fall back on the sort order alone.
+				canvas.sortingOrder = dialogs.sortingOrder - 1;
+				canvas.planeDistance = root.planeDistance;
+			}
+			canvas.gameObject.layer = dialogs.gameObject.layer;
+			return true;
 		}
 
 		public static Image Panel_(string name, Transform parent, Color color)

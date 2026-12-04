@@ -24,6 +24,9 @@ namespace SituationalAwareness.UI
 		private const float DialColWidth = 138f;
 		private const float VDividerWidth = 1f;
 		private const string InputLockId = "SA_WINDOW";
+		// How far behind KSP's dialog canvas the panel is drawn. The Weather
+		// Report window sits at half of it, in front of the panel that opens it.
+		private const float CanvasDepthBehindDialogs = 2f;
 
 		// Strip weather block: icon plus external temperature, with no state name
 		// and no severity badge (see BuildStrip/ApplyStrip).
@@ -160,8 +163,11 @@ namespace SituationalAwareness.UI
 			SaPersist.EnsureLoaded();
 
 			canvas = gameObject.AddComponent<Canvas>();
+			// Overlay only as the fallback: the panel belongs behind KSP's
+			// dialogs, so it can stay up under the pause menu without covering it.
 			canvas.renderMode = RenderMode.ScreenSpaceOverlay;
 			canvas.sortingOrder = 900;
+			SaUi.PlaceBehindDialogs(canvas, CanvasDepthBehindDialogs);
 			scaler = gameObject.AddComponent<CanvasScaler>();
 			scaler.uiScaleMode = CanvasScaler.ScaleMode.ConstantPixelSize;
 			// SA's own scale stacks on top of the stock UI Scale rather than
@@ -186,12 +192,16 @@ namespace SituationalAwareness.UI
 			shellHost = SaUi.Go("Shell", windowRect).transform;
 			SaUi.Vertical(shellHost.gameObject, 0, 0f);
 
-			// A custom overlay Canvas must honour F2; that and the pause menu are
-			// two triggers for the same "hide our canvas" outcome (see Update).
+			// A canvas of our own must honour F2 (see Update). The pause menu is
+			// deliberately NOT a reason to hide: the panel stays readable, and
+			// draggable, with the game stopped.
 			GameEvents.onHideUI.Add(OnHideUI);
 			GameEvents.onShowUI.Add(OnShowUI);
 
 			RebuildShell(preserveTopEdge: false);
+			// See ToggleCollapsed: a panel opened with the game paused gets no
+			// physics tick to fill it.
+			Refresh();
 		}
 
 		private void OnHideUI()
@@ -209,6 +219,9 @@ namespace SituationalAwareness.UI
 			SaPersist.Collapsed = !SaPersist.Collapsed;
 			SaPersist.Save();
 			RebuildShell(preserveTopEdge: true);
+			// Filled at once rather than on the next physics tick: with the game
+			// paused there is no next tick, and the new shell would stay blank.
+			Refresh();
 		}
 
 		private void RebuildShell(bool preserveTopEdge)
@@ -644,9 +657,8 @@ namespace SituationalAwareness.UI
 		// --------------------------------------------------------------- tick
 
 		/// <summary>
-		/// Visibility, every rendered frame, since it has to feel instant: F2 and
-		/// the pause menu both hide the canvas. PauseMenu.isOpen is a public
-		/// static bool with no event behind it, so it is polled rather than hooked.
+		/// Visibility, every rendered frame, since it has to feel instant: F2
+		/// hides the canvas, the pause menu does not.
 		///
 		/// The orbit timer refreshes here rather than in FixedUpdate: physics ticks
 		/// and rendered frames are not the same cadence, and the rendered frame is
@@ -656,7 +668,7 @@ namespace SituationalAwareness.UI
 		/// </summary>
 		private void Update()
 		{
-			bool visible = !hiddenByGameUI && !PauseMenu.isOpen;
+			bool visible = !hiddenByGameUI;
 			if (canvas != null && canvas.enabled != visible)
 			{
 				canvas.enabled = visible;
@@ -710,7 +722,12 @@ namespace SituationalAwareness.UI
 			refreshAccumulator += Time.fixedDeltaTime;
 			if (refreshAccumulator < RefreshInterval) return;
 			refreshAccumulator = 0f;
+			Refresh();
+		}
 
+		/// <summary>One full readout pushed into whichever shell is built.</summary>
+		private void Refresh()
+		{
 			if (scaler != null)
 			{
 				scaler.scaleFactor = GameSettings.UI_SCALE * SaParams.UiScale;
@@ -1486,7 +1503,7 @@ namespace SituationalAwareness.UI
 		///
 		/// Body name and sun elevation come in because both can change the
 		/// presentation without the state itself changing — a flavor entry
-		/// renames per body, and Clear/Cloudy have optional night icons.
+		/// renames per body, and the sky-only states have optional night icons.
 		/// </summary>
 		private void SetWeatherSection(SaWeatherReadout weather, string bodyName, double sunElevationDeg, double ut)
 		{
@@ -1494,6 +1511,7 @@ namespace SituationalAwareness.UI
 			string key;
 			switch (state)
 			{
+				case SaWeatherState.MostlyClear: key = "#LOC_SA_weather_mostlyClear"; break;
 				case SaWeatherState.Cloudy: key = "#LOC_SA_weather_cloudy"; break;
 				case SaWeatherState.Fog: key = "#LOC_SA_weather_fog"; break;
 				case SaWeatherState.Rain: key = "#LOC_SA_weather_rain"; break;

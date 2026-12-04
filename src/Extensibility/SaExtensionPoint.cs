@@ -46,7 +46,7 @@ namespace SituationalAwareness.Extensibility
 
 		/// <summary>
 		/// What SA's classifier currently reports for this vessel, as a plain
-		/// uppercase token ("CLEAR", "CLOUDY", "FOG", "RAIN", "SNOW",
+		/// uppercase token ("CLEAR", "MOSTLYCLEAR", "CLOUDY", "FOG", "RAIN", "SNOW",
 		/// "THUNDERSTORM", "DUSTSTORM"), or "UNKNOWN" when SA has nothing to say
 		/// (no EVE volumetric clouds installed, airless body, no vessel).
 		///

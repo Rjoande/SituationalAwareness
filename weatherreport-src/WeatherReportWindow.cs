@@ -52,10 +52,13 @@ namespace SituationalAwareness.WeatherReport
 		private void Awake()
 		{
 			canvas = gameObject.AddComponent<Canvas>();
+			// Overlay only as the fallback, above SA's own 900. The preferred
+			// home is KSP's UI stack: behind the stock dialogs, so the pause menu
+			// draws over this window, and at half the depth SA's panel uses, so
+			// this window is never behind the panel it is opened from.
 			canvas.renderMode = RenderMode.ScreenSpaceOverlay;
-			// Above SA's own 900: this window is opened from SA and must never
-			// end up behind it.
 			canvas.sortingOrder = 905;
+			ReportUi.PlaceBehindDialogs(canvas, 1f);
 			scaler = gameObject.AddComponent<CanvasScaler>();
 			scaler.uiScaleMode = CanvasScaler.ScaleMode.ConstantPixelSize;
 			scaler.scaleFactor = GameSettings.UI_SCALE;
@@ -64,7 +67,7 @@ namespace SituationalAwareness.WeatherReport
 			Build();
 			gameObject.SetActive(false);
 
-			// A custom overlay canvas must honour F2 like any other KSP UI.
+			// A canvas of our own must honour F2 like any other KSP UI.
 			GameEvents.onHideUI.Add(OnHideUI);
 			GameEvents.onShowUI.Add(OnShowUI);
 		}

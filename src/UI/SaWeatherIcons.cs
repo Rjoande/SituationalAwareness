@@ -24,7 +24,10 @@ namespace SituationalAwareness.UI
 			new Dictionary<SaWeatherState, string>
 			{
 				{ SaWeatherState.Clear, "SA_weather_clear" },
-				{ SaWeatherState.Cloudy, "SA_weather_cloudy" },
+				// Sun (or moon) behind a cloud: the file predates the state it
+				// now illustrates, hence the name.
+				{ SaWeatherState.MostlyClear, "SA_weather_cloudy" },
+				{ SaWeatherState.Cloudy, "SA_weather_cloudy_full" },
 				{ SaWeatherState.Fog, "SA_weather_fog" },
 				{ SaWeatherState.Rain, "SA_weather_rain" },
 				{ SaWeatherState.Snow, "SA_weather_snow" },
@@ -49,14 +52,15 @@ namespace SituationalAwareness.UI
 
 		/// <summary>
 		/// GameDatabase path for a state's icon, before any flavor override. Night
-		/// variants exist only for the two states where the sky itself is the
-		/// subject; there is no night version of rain worth drawing.
+		/// variants are looked for only on the states where the sky itself is the
+		/// subject (and used only where the file exists: a full overcast hides
+		/// the night sky anyway); there is no night version of rain worth drawing.
 		/// </summary>
 		internal static string PathFor(SaWeatherState state, bool night)
 		{
 			if (!BaseNames.TryGetValue(state, out string name)) return null;
 			bool nightVariantExists = night
-				&& (state == SaWeatherState.Clear || state == SaWeatherState.Cloudy)
+				&& SaWeatherStates.IsSkyOnly(state)
 				&& Load(Folder + name + NightSuffix) != null;
 			return Folder + name + (nightVariantExists ? NightSuffix : "");
 		}

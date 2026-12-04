@@ -17,6 +17,10 @@ namespace SituationalAwareness.Core
 		/// <summary>Coverage straight up at mid-layer altitude: is this layer
 		/// between me and the sky.</summary>
 		public float CoverageSky;
+		/// <summary>How much of the layer's thickness is still above the vessel:
+		/// 1 from the ground up to its base, falling to 0 at its top. A deck the
+		/// vessel has climbed over is ground cover, not sky.</summary>
+		public float SkyFraction;
 		/// <summary>Interpolated CloudType.Density, the optical thickness per unit
 		/// length: a cirrus veil is ~0.0005 and a cumulus deck ~0.012, which is
 		/// why coverage alone cannot tell a clear sky from an overcast one.</summary>
@@ -192,6 +196,12 @@ namespace SituationalAwareness.Core
 
 			float covHere = layer.SampleCoverage(here, out float cloudTypeHere, true);
 
+			float thickness = Mathf.Max(0f, layer.OuterSphereRadius - layer.InnerSphereRadius);
+			float hereRadius = (here - bodyCenter).magnitude;
+			float skyFraction = thickness > 0f
+				? Mathf.Clamp01((layer.OuterSphereRadius - hereRadius) / thickness)
+				: (hereRadius < layer.OuterSphereRadius ? 1f : 0f);
+
 			float midRadius = (layer.InnerSphereRadius + layer.OuterSphereRadius) / 2f;
 			float covSky;
 			float cloudTypeSky;
@@ -205,6 +215,7 @@ namespace SituationalAwareness.Core
 				// body's centre and return NaN.
 				covSky = covHere;
 				cloudTypeSky = cloudTypeHere;
+				skyFraction = 1f;
 			}
 			if (float.IsNaN(covHere)) covHere = 0f;
 			if (float.IsNaN(covSky)) covSky = 0f;
@@ -216,7 +227,8 @@ namespace SituationalAwareness.Core
 				Name = obj.Name,
 				CoverageHere = covHere,
 				CoverageSky = covSky,
-				ThicknessM = Mathf.Max(0f, layer.OuterSphereRadius - layer.InnerSphereRadius),
+				SkyFraction = skyFraction,
+				ThicknessM = thickness,
 				FxOnly = layer.RaymarchingSettings != null && layer.RaymarchingSettings.FxOnlyLayer
 			};
 

@@ -1,3 +1,4 @@
+using KSP.UI;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.UI;
@@ -39,7 +40,46 @@ namespace SituationalAwareness.WeatherReport
 		{
 			GameObject go = new GameObject(name, typeof(RectTransform));
 			go.transform.SetParent(parent, false);
+			// A camera-space canvas is drawn by a camera with a culling mask, so
+			// every object must sit on the layer its canvas was given. Holds for
+			// the button placed inside SA's own panel too.
+			go.layer = parent.gameObject.layer;
 			return go;
+		}
+
+		/// <summary>
+		/// Moves a root canvas out of the overlay and into KSP's own UI camera
+		/// stack, <paramref name="depthBehind"/> units behind the stock dialog
+		/// canvas, so the pause menu and every other stock popup draw over it.
+		/// Same logic as SaUi.PlaceBehindDialogs, which is internal to SA.
+		/// Returns false, leaving the canvas an overlay, if the stock canvas is
+		/// not there or is not camera-space.
+		/// </summary>
+		internal static bool PlaceBehindDialogs(Canvas canvas, float depthBehind)
+		{
+			UIMasterController master = UIMasterController.Instance;
+			Canvas dialogs = master != null ? master.dialogCanvas : null;
+			if (dialogs == null) return false;
+			Canvas root = dialogs.rootCanvas != null ? dialogs.rootCanvas : dialogs;
+			Camera camera = root.worldCamera;
+			if (root.renderMode != RenderMode.ScreenSpaceCamera || camera == null) return false;
+
+			canvas.renderMode = RenderMode.ScreenSpaceCamera;
+			canvas.worldCamera = camera;
+			canvas.sortingLayerID = dialogs.sortingLayerID;
+			float distance = root.planeDistance + depthBehind;
+			if (distance < camera.farClipPlane)
+			{
+				canvas.sortingOrder = dialogs.sortingOrder;
+				canvas.planeDistance = distance;
+			}
+			else
+			{
+				canvas.sortingOrder = dialogs.sortingOrder - 1;
+				canvas.planeDistance = root.planeDistance;
+			}
+			canvas.gameObject.layer = dialogs.gameObject.layer;
+			return true;
 		}
 
 		internal static Image Panel_(string name, Transform parent, Color color)
@@ -117,15 +157,30 @@ namespace SituationalAwareness.WeatherReport
 	/// separately, by a lock WeatherReportWindow holds while the note field has
 	/// focus: the pointer is anywhere but the header at that moment.
 	/// </summary>
-	internal class ReportWindowDrag : MonoBehaviour, IDragHandler, IPointerEnterHandler, IPointerExitHandler
+	internal class ReportWindowDrag : MonoBehaviour, IBeginDragHandler, IDragHandler, IPointerEnterHandler, IPointerExitHandler
 	{
 		internal RectTransform Target;
 		private const string LockId = "SA_WeatherReport_window";
+		private Vector2 offset;
+
+		// Through the event camera rather than raw pixel deltas, so the drag is
+		// right whether the canvas is an overlay or camera-space.
+		public void OnBeginDrag(PointerEventData eventData)
+		{
+			if (Target == null) return;
+			RectTransformUtility.ScreenPointToLocalPointInRectangle(
+				(RectTransform)Target.parent, eventData.position, eventData.pressEventCamera, out Vector2 point);
+			offset = Target.anchoredPosition - point;
+		}
 
 		public void OnDrag(PointerEventData eventData)
 		{
 			if (Target == null) return;
-			Target.anchoredPosition += eventData.delta / Mathf.Max(0.01f, Target.lossyScale.x);
+			if (RectTransformUtility.ScreenPointToLocalPointInRectangle(
+				(RectTransform)Target.parent, eventData.position, eventData.pressEventCamera, out Vector2 point))
+			{
+				Target.anchoredPosition = point + offset;
+			}
 		}
 
 		public void OnPointerEnter(PointerEventData eventData)

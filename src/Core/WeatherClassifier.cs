@@ -19,11 +19,26 @@ namespace SituationalAwareness.Core
 		// Every number below is tuned empirically and sits at a genuinely fuzzy
 		// boundary; none of them is a physical constant.
 
-		/// <summary>Optical depth (coverage x density x thickness, summed over the
-		/// layers overhead) above which the sky reads as cloudy rather than clear.
-		/// Weighted by density, so a thin cirrus veil at 50% coverage stays clear
-		/// while a cumulus deck at 10% does not.</summary>
+		/// <summary>
+		/// What a layer could add to the sky at full coverage (density x
+		/// thickness), below which it is a veil rather than a deck: a cirrus sheet
+		/// reaches about 0.75, a low rain cloud starts a little above 2 and a
+		/// cumulus deck runs to 60. The cut sits just under the thinnest deck
+		/// measured, so it is the first number to revisit on a pack whose low
+		/// cloud is thinner.
+		/// </summary>
+		private const double VeilMaxLayerDepth = 2.0;
+
+		/// <summary>Optical depth (coverage x density x thickness overhead) that
+		/// the DECKS alone must reach for the sky to read as cloudy. Veils never
+		/// count towards it, however much of the sky they cover: a full cirrus
+		/// sheet is still a sky the sun shines through.</summary>
 		private const double CloudyOpticalDepth = 0.3;
+
+		/// <summary>Optical depth of everything overhead, veils included, above
+		/// which the sky is no longer plainly clear. Catches both a veil worth
+		/// noticing and a deck too scattered to be called cloudy.</summary>
+		private const double MostlyClearOpticalDepth = 0.1;
 
 		/// <summary>Coverage AT the vessel above which we are inside a layer
 		/// rather than under it.</summary>
@@ -63,10 +78,11 @@ namespace SituationalAwareness.Core
 		/// </summary>
 		private const double DryLightningOpticalDepth = 10.0;
 
-		/// <summary>EVE's particle gate is 0..1; anything above this counts as
-		/// falling. Kept low, since the gate is already zero when EVE draws
-		/// nothing.</summary>
-		private const float PrecipitatingIntensity = 0.02f;
+		/// <summary>EVE's particle gate is 0..1 and EVE draws particles for any
+		/// value above zero, so this sits where the first drops become visible:
+		/// an order of magnitude higher and the panel keeps saying "cloudy" for
+		/// minutes of game time under rain the player is already watching.</summary>
+		private const float PrecipitatingIntensity = 0.002f;
 
 		// Weather changes on the scale of minutes, while sampling every layer
 		// costs two CPU texture samples each, so the 10 Hz readout reuses a cached
@@ -74,7 +90,7 @@ namespace SituationalAwareness.Core
 		private const double RefreshIntervalSec = 1.0;
 
 		// --- Display hysteresis ---------------------------------------------
-		// A vessel crossing a front, or parked on the clear/cloudy boundary, sees
+		// A vessel crossing a front, or parked on a clear/cloudy boundary, sees
 		// the raw classification flip every few samples, so the shown state only
 		// follows once the raw one has held. 30 s for the fuzzy calls, but 5 s
 		// when precipitation starts or stops: EVE's particle gate is crisp and the
@@ -119,11 +135,11 @@ namespace SituationalAwareness.Core
 		/// nothing meaningful to say (no EVE, vacuum).
 		///
 		/// On an airless body EVE can still put a plume or a dust field in the
-		/// way, and standing in one is weather worth showing; Clear or Cloudy
+		/// way, and standing in one is weather worth showing; a sky-only state
 		/// there is not, since a decorative layer or a ring overhead must not
-		/// paint "clear" on every airless moon. Those two are therefore reported
-		/// as Unknown, so the section appears on entering a plume and goes away
-		/// on leaving it.
+		/// paint "clear" on every airless moon. Those are therefore reported as
+		/// Unknown, so the section appears on entering a plume and goes away on
+		/// leaving it.
 		/// </summary>
 		internal static SaWeatherReadout Classify(Vessel vessel, double ut)
 		{
@@ -156,7 +172,7 @@ namespace SituationalAwareness.Core
 			cached.RawState = cached.State;
 			cached.State = Filter(cached.State, ut);
 			cached.Forecast = BuildForecast(vessel, cached.State, ut);
-			if (lastBodyAirless && (cached.State == SaWeatherState.Clear || cached.State == SaWeatherState.Cloudy))
+			if (lastBodyAirless && SaWeatherStates.IsSkyOnly(cached.State))
 			{
 				// Hidden, but the hysteresis above keeps tracking the real state,
 				// so re-entering the plume is judged against Clear rather than
@@ -242,8 +258,11 @@ namespace SituationalAwareness.Core
 
 			// --- 2. Sky opacity, for the clear/cloudy call. FX-only layers
 			// render no volume, so they contribute nothing here even though
-			// they may well be the precipitation above.
+			// they may well be the precipitation above. Only what is still
+			// ABOVE the vessel counts: an aircraft over a cloud deck is under a
+			// clear sky.
 			double opticalDepth = 0.0;
+			double deckOpticalDepth = 0.0;
 			double lightningOpticalDepth = 0.0;
 			string thickest = null;
 			string thickestElectrified = null;
@@ -252,9 +271,11 @@ namespace SituationalAwareness.Core
 			foreach (EveLayerReading layer in layers)
 			{
 				if (layer.FxOnly) continue;
-				double contribution = layer.CoverageSky * layer.Density * layer.ThicknessM;
+				double layerDepth = (double)layer.Density * layer.ThicknessM;
+				double contribution = layer.CoverageSky * layerDepth * layer.SkyFraction;
 				if (contribution <= 0.0) continue;
 				opticalDepth += contribution;
+				if (layerDepth >= VeilMaxLayerDepth) deckOpticalDepth += contribution;
 				if (contribution > thickestContribution)
 				{
 					thickestContribution = contribution;
@@ -311,8 +332,12 @@ namespace SituationalAwareness.Core
 				return result;
 			}
 
+			// --- 5. The sky alone. Decks decide cloudy; anything short of that,
+			// veils included, is at most a sky that is not quite empty.
 			result.DominantLayer = thickest;
-			result.State = opticalDepth >= CloudyOpticalDepth ? SaWeatherState.Cloudy : SaWeatherState.Clear;
+			if (deckOpticalDepth >= CloudyOpticalDepth) result.State = SaWeatherState.Cloudy;
+			else if (opticalDepth >= MostlyClearOpticalDepth) result.State = SaWeatherState.MostlyClear;
+			else result.State = SaWeatherState.Clear;
 			return result;
 		}
 
