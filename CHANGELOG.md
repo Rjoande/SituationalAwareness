@@ -4,15 +4,17 @@
 
 ### Added
 
-- New weather state **MOSTLY CLEAR**, between CLEAR and CLOUDY: a sky with only thin high cloud, or just a few scattered clouds. It takes the sun-behind-a-cloud icon (and its night variants); CLOUDY now means real cloud decks overhead and gets a new full-cloud icon.
-- The panel, the collapsed strip and the Weather Report window now stay visible, and can be dragged, while the game is paused. They are drawn behind KSP's own dialogs, so the pause menu is never covered. F2 still hides everything.
+- Weather: new MOSTLY CLEAR state between CLEAR and CLOUDY, for thin high cloud or a few scattered clouds; CLOUDY now means real cloud decks and has a new icon.
+- The panel, the collapsed strip and the Weather Report window stay visible and draggable while the game is paused, behind the pause menu.
 
 ### Changed
 
-- Rain, snow and dust are reported as soon as the first particles are drawn, instead of minutes of game time into the shower.
-- Cloud layers below the vessel no longer count as sky: flying above a cloud deck reads CLEAR (or MOSTLY CLEAR if there is cirrus higher up), not CLOUDY. On gas giants the CONVECTIVE STORM state likewise shows inside and below the electrified decks, not above them.
-- `SA_WEATHER_FLAVOR`: `MostlyClear` is a new value for `condition`. The night-sky icon variants SA ships for Kerbin, Eve, Laythe and the other bodies moved from `Cloudy` to `MostlyClear`, together with the art they use; a planet pack that set `iconNight` on `Cloudy` should do the same.
-- `SaExtensionPoint.CurrentWeather` can now return `"MOSTLYCLEAR"`.
+- Weather: rain, snow and dust are reported as soon as they start; cloud layers below the vessel no longer count as sky.
+
+### For modders
+
+- `SA_WEATHER_FLAVOR`: new `condition` value `MostlyClear`; an `iconNight` set on `Cloudy` should move to it.
+- `SaExtensionPoint.CurrentWeather` can return `"MOSTLYCLEAR"`.
 
 ## v0.2.5
 
