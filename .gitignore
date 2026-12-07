@@ -19,3 +19,6 @@ CLAUDE.md
 # OS/editor cruft
 .DS_Store
 Thumbs.db
+
+# release zip config for 000_MASTER/tools/make_release.py (local)
+release.json
