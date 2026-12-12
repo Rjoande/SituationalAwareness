@@ -55,7 +55,7 @@
       <Private>false</Private>
     </Reference>
     <!-- EVE volumetric clouds: SOFT dependency for the WEATHER row. Every type
-         from these two lives inside EveWeatherReader alone, which is only ever
+         from these lives inside EveWeatherReader alone, which is only ever
          entered after WeatherClassifier.Available confirms both assemblies are
          loaded — so on an install without EVE the reference is never resolved
          and nothing throws (same pattern already proven in game by the survey
@@ -67,6 +67,12 @@
     </Reference>
     <Reference Include="EVEManager">
       <HintPath>$(KspRoot)\GameData\EnvironmentalVisualEnhancements\Plugins\EVEManager.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <!-- EVE's Utils.dll: only for TextureWrapper, the type of the coverage and
+         cloud-type maps the forecast samples. Same soft-dependency rules. -->
+    <Reference Include="Utils">
+      <HintPath>$(KspRoot)\GameData\EnvironmentalVisualEnhancements\Plugins\Utils.dll</HintPath>
       <Private>false</Private>
     </Reference>
   </ItemGroup>

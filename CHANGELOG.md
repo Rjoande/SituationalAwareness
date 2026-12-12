@@ -6,10 +6,17 @@
 
 - Weather: new MOSTLY CLEAR state between CLEAR and CLOUDY, for thin high cloud or a few scattered clouds; CLOUDY now means real cloud decks and has a new icon.
 - The panel, the collapsed strip and the Weather Report window stay visible and draggable while the game is paused, behind the pause menu.
+- Weather forecast: a vessel standing still gets exact times read from the cloud map ("rain in 40m", "ends in 14m", "stable for 6h+"), on Kerbin too.
+- Weather forecast: a moving vessel gets the outlook for the area under it over the next hour ("isolated showers", "scattered showers", "widespread rain", "stable for 1h+"); too fast or in the upper atmosphere it reads "signal lost" or "out of range".
 
 ### Changed
 
 - Weather: rain, snow and dust are reported as soon as they start; cloud layers below the vessel no longer count as sky.
+- Weather forecast: every sentence now fits on one line, and "changeable" is gone: where nothing can be said there is no line.
+
+### Fixed
+
+- Weather: per-body names and night icons now also apply on JNSQ-Reborn installed without a stock-names patch; the weather icon in the collapsed strip is no longer grainy.
 
 ### For modders
 

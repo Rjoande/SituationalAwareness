@@ -3,13 +3,17 @@ using System.Collections.Generic;
 namespace SituationalAwareness.Core
 {
 	/// <summary>
-	/// What the layers' own clocks say about the coming hours, and nothing more.
+	/// What the layers' own clocks say about the coming days, and nothing more.
 	/// EVE's time windows are exact to the second for any future time, but say
 	/// nothing about WHERE a system's coverage will be: the cloud map drifts over
 	/// you at ~100 km/h, so a rain cell can arrive with no window changing. Every
 	/// sentence therefore promises only what the clock can back, tested in
-	/// priority order (see SaForecastKind): Ends, Risk, Stable, Possible,
-	/// Changeable.
+	/// priority order (see SaForecastKind): Ends, Risk, Stable, Possible. Where
+	/// none of them holds (a window open with no end the clock can name) there
+	/// is no line: the clock has nothing true to add.
+	///
+	/// Valid anywhere on the body, so this is what a moving vessel gets; a
+	/// vessel standing still gets WeatherMapForecast, which reads the map.
 	///
 	/// Holds no EVE types: the windows arrive already reduced to numbers.
 	/// </summary>
@@ -97,17 +101,8 @@ namespace SituationalAwareness.Core
 				};
 			}
 
-			// --- 5. Changeable: a window is open with no end the clock can name.
-			// Seconds carries the next transition of any open layer, so the UI can
-			// vary its wording per window rather than per tick.
-			double nextTransition = double.PositiveInfinity;
-			foreach (EveLayerWindow w in windows)
-			{
-				if (w.Precip == SaPrecipClass.None || !w.IsOpenAt(ut)) continue;
-				double t = w.SecondsToNextTransition(ut);
-				if (t < nextTransition) nextTransition = t;
-			}
-			return new SaWeatherForecast { Kind = SaForecastKind.Changeable, Seconds = nextTransition };
+			// --- A window is open with no end the clock can name: no line.
+			return none;
 		}
 
 		/// <summary>

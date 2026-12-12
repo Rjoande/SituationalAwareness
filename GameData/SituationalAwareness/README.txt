@@ -140,6 +140,10 @@ How to send them
 Upload both files here, no account needed:
 https://www.dropbox.com/request/9khup21i0c1xm1bk4w8o
 
+This link is only for the Weather Report files. For bugs and any other problem
+(logs, screenshots), use the general one in "Sending logs and screenshots"
+below.
+
 Dropbox will ask for a name and an email address before uploading. That is
 Dropbox's own requirement, not the plugin's: a nickname is fine, and Dropbox
 does not share the email address with the author. The author sees the name you
@@ -163,6 +167,48 @@ Future plans
   timezone overlay, a few cosmetic touches.
 - Switchable alternate skins.
 - RPM/MAS support with a dedicated MFD screen.
+
+
+Sending logs and screenshots
+----------------------------
+
+If a bug is hard to describe, files help more than words. Zip them and upload
+the archive here, no account needed:
+https://www.dropbox.com/request/3yix5g4b6kxagxwebn10
+
+Name the zip SituationalAwareness_<issue number or forum nick>.zip (for
+example SituationalAwareness_issue12.zip or
+SituationalAwareness_forum-yournick.zip) and mention it in your issue or forum
+post.
+
+This link is for bugs and problems: a missing or broken panel, errors, wrong
+times or readouts. If the only problem is that the weather SA shows does not
+match the sky, send Weather Report samples through that section's own link
+instead.
+
+Useful files, in order of importance:
+
+- KSP.log, in the KSP folder;
+- Player.log:
+    Windows: %USERPROFILE%\AppData\LocalLow\Squad\Kerbal Space Program\Player.log
+    Linux:   ~/.config/unity3d/Squad/Kerbal Space Program/Player.log
+    macOS:   ~/Library/Logs/Unity/Player.log
+- screenshots (F1, saved in Screenshots/) with the SA panel in view;
+- GameData/SituationalAwareness/PluginData/settings.cfg (SA's units, window
+  position and panel scale);
+- GameData/ModuleManager.ConfigCache, when the problem involves the weather,
+  the science gate or a planet pack;
+- the save (saves/<name>/persistent.sfs), if the bug depends on a specific
+  vessel, body or situation: it also holds SA's per-save options.
+
+Please reproduce the problem in a fresh game session first, then quit KSP
+before zipping, so the logs are complete.
+
+Privacy. Logs contain the paths of your KSP install, which on Windows usually
+include your user name. Edit them out if you prefer; it does not affect the
+diagnosis. Dropbox asks for a name and an email before uploading: a nickname
+is fine. Files are deleted once the issue is closed.
+
 
 License
 -------

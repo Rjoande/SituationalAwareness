@@ -142,12 +142,21 @@ namespace SituationalAwareness.Core
 		public string DominantLayer;
 	}
 
-	/// <summary>Which forecast sentence applies, in the order WeatherForecaster
-	/// tests them.</summary>
+	/// <summary>
+	/// Which forecast sentence applies. Three sources feed it: the layers' clocks
+	/// (WeatherForecaster), which are exact about when a weather system switches
+	/// but say nothing of where its clouds are; the cloud map sampled at the
+	/// vessel's own spot (WeatherMapForecast), exact about both but only for a
+	/// vessel standing still; and the same map sampled over the zone a moving
+	/// vessel is crossing (WeatherAreaForecast), which gives odds, not times.
+	/// </summary>
 	internal enum SaForecastKind
 	{
-		/// <summary>No time-windowed weather on this body, or none shown.</summary>
+		/// <summary>No precipitation layer on this body, or nothing worth a line.</summary>
 		None,
+
+		// --- From the clocks: bounds, valid anywhere on the body ---------------
+
 		/// <summary>What is falling now ends no later than Seconds from now:
 		/// its layers all close, with nothing of the same class opening first.</summary>
 		Ends,
@@ -155,25 +164,54 @@ namespace SituationalAwareness.Core
 		/// nothing open now can. "Risk", because whether its coverage lands on the
 		/// vessel is not knowable from the clock.</summary>
 		Risk,
-		/// <summary>No precipitation window is open and none opens inside the
-		/// horizon: nothing can fall for that long.</summary>
+		/// <summary>Nothing can fall for Seconds: the horizon of whichever source
+		/// said so (no window opening, or no rain on the map).</summary>
 		Stable,
 		/// <summary>One kind of weather is open and closes in Seconds with no
 		/// reopening before: exposure bounded, outcome not.</summary>
 		Possible,
-		/// <summary>A window is open with no end the clock can name, layers of the
-		/// same class alternating without a gap. Seconds = next transition.</summary>
-		Changeable
+
+		// --- From the map: exact, for a vessel standing still -------------------
+
+		/// <summary>Precipitation beginning as State reaches the vessel in Seconds.</summary>
+		Arrives,
+		/// <summary>The same, less than a minute away.</summary>
+		Imminent,
+		/// <summary>What is falling stops in Seconds, with nothing falling after.</summary>
+		EndsIn,
+		/// <summary>The same, less than a minute away.</summary>
+		Improving,
+		/// <summary>What is falling outlasts the map's horizon (Seconds).</summary>
+		Lasts,
+		/// <summary>A shower too short to announce passes within the hour.</summary>
+		Unsettled,
+
+		// --- From the map: the zone under a moving vessel, no times -------------
+		// State is the plain state of the class that reaches most of the zone.
+
+		/// <summary>Precipitation reaches under a tenth of the zone within the hour.</summary>
+		AreaIsolated,
+		/// <summary>It reaches between a tenth and four tenths of it.</summary>
+		AreaScattered,
+		/// <summary>It reaches more than four tenths of it.</summary>
+		AreaWidespread,
+
+		// --- No forecast can be given, on a body that would have one ------------
+
+		/// <summary>The vessel crosses a zone too fast for the zone to mean anything.</summary>
+		SignalLost,
+		/// <summary>The vessel is in the upper atmosphere.</summary>
+		OutOfRange
 	}
 
 	internal struct SaWeatherForecast
 	{
 		public SaForecastKind Kind;
-		/// <summary>Ends: the state ending (the shown one). Risk/Possible: the
-		/// plain state the window can produce. Unused otherwise.</summary>
+		/// <summary>Risk/Possible: the plain state the window can produce.
+		/// Arrives/Imminent: the state the event begins as. Unused otherwise.</summary>
 		public SaWeatherState State;
-		/// <summary>Time to the event, in UT seconds. For Stable, the horizon;
-		/// for Changeable, the next transition (wording seed only).</summary>
+		/// <summary>Time to the event, in UT seconds; for Stable and Lasts, the
+		/// horizon. Unused by the kinds that carry no time.</summary>
 		public double Seconds;
 	}
 }

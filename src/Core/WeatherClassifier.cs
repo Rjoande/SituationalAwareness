@@ -1,4 +1,6 @@
+using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using UnityEngine;
 
@@ -82,7 +84,7 @@ namespace SituationalAwareness.Core
 		/// value above zero, so this sits where the first drops become visible:
 		/// an order of magnitude higher and the panel keeps saying "cloudy" for
 		/// minutes of game time under rain the player is already watching.</summary>
-		private const float PrecipitatingIntensity = 0.002f;
+		internal const float PrecipitatingIntensity = 0.002f;
 
 		// Weather changes on the scale of minutes, while sampling every layer
 		// costs two CPU texture samples each, so the 10 Hz readout reuses a cached
@@ -99,9 +101,55 @@ namespace SituationalAwareness.Core
 		private const double HoldPrecipSec = 5.0;
 		private const double HoldOtherSec = 30.0;
 
-		/// <summary>Forecast horizon: three calendar days. Transitions past it are
-		/// not worth a line, and "no change" past it is worth exactly one.</summary>
+		/// <summary>Horizon of the layers' clocks: three calendar days.
+		/// Transitions past it are not worth a line, and "no change" past it is
+		/// worth exactly one.</summary>
 		private const int HorizonDays = 3;
+
+		// --- Standing still -------------------------------------------------
+		// The map forecast is exact for one fixed spot, so it is given only to
+		// a vessel standing still: surface speed (vertical included, so a
+		// parachute descent is movement) under the lower bound for a while,
+		// until it exceeds the upper one. The gap between the two keeps a rover
+		// crawling at walking pace from blinking the sentence on and off.
+		private const double StationaryBelowSpeed = 1.0;
+		private const double MovingAboveSpeed = 2.0;
+		private const double StationaryDwellSec = 10.0;
+
+		/// <summary>The shorter wait for a vessel that has not moved since it was
+		/// first seen: sitting on the pad after a scene load is the common case,
+		/// and it only needs long enough for the physics to settle.</summary>
+		private const double StationaryDwellAtLoadSec = 2.0;
+
+		/// <summary>Consecutive checks in which the sampler's "now" contradicts
+		/// the live reading before the map forecast is set aside. The two use the
+		/// same formula, so a lasting disagreement means the future sampler has
+		/// lost track of EVE and its answers cannot be trusted.</summary>
+		private const int MapMismatchLimit = 3;
+
+		// --- On the move ----------------------------------------------------
+		// A moving vessel gets the zone under it (WeatherAreaForecast), judged
+		// at ground level: precipitation only exists near the ground, and the
+		// question a pilot has is what is down there. Two situations get a
+		// stock phrase instead, on bodies where a forecast exists at all.
+
+		/// <summary>Once too fast for a zone to mean anything, the vessel must
+		/// slow to this fraction of the limit before the forecast returns.</summary>
+		private const double TooFastReleaseFactor = 0.9;
+
+		/// <summary>Once in the upper atmosphere, the vessel must drop this far
+		/// below the boundary before the forecast returns.</summary>
+		private const double HighAltitudeReleaseM = 500.0;
+
+		/// <summary>Ground level moving this much under the vessel redoes the
+		/// zone: the rain shell is only a couple of kilometres deep, so the
+		/// height it is cut at matters.</summary>
+		private const double AreaAltitudeToleranceM = 500.0;
+
+		/// <summary>At most one zone evaluation per real second when only the
+		/// clock asks for it: under high time warp the five-minute cells go by
+		/// several times a second.</summary>
+		private const float AreaMinRealIntervalSec = 1f;
 
 		private static bool? available;
 		private static double lastSampleUT = double.NegativeInfinity;
@@ -114,6 +162,34 @@ namespace SituationalAwareness.Core
 		private static SaWeatherState candidateState = SaWeatherState.Unknown;
 		private static double candidateSinceUT;
 		private static List<EveLayerWindow> windows;
+
+		private static bool stationary;
+		private static bool hasMoved;
+		private static double slowSinceUT = double.NaN;
+		private static readonly List<WeatherSegment> Timeline = new List<WeatherSegment>();
+		private static double timelineCell = double.NaN;
+		private static bool mapUsable;
+		private static int mapMismatches;
+		private static bool mapWarned;
+		private static Func<double, SaPrecipSample> mapSampler;
+
+		private static bool? bodyHasPrecipitation;
+		private static bool tooFast;
+		private static bool tooHigh;
+		private static bool zoneKnown;
+		private static int zoneBand;
+		private static int zoneWedge;
+		private static double areaCell = double.NaN;
+		private static double areaAltitude = double.NaN;
+		private static float areaRealTime = float.NegativeInfinity;
+		private static bool areaUsable;
+		private static double areaShare;
+		private static SaPrecipClass areaClass;
+		private static SaForecastKind areaLoggedKind;
+		private static readonly List<double> AreaLats = new List<double>();
+		private static readonly List<double> AreaLons = new List<double>();
+		private static readonly List<double> AreaWeights = new List<double>();
+		private static Action<double, SaPrecipClass[]> areaSampler;
 
 		/// <summary>EVE volumetrics present at all. Checked once; keeps every
 		/// EVE type out of the code path on installs without it.</summary>
@@ -162,6 +238,7 @@ namespace SituationalAwareness.Core
 				windows = null;
 				shownState = SaWeatherState.Unknown;
 				candidateState = SaWeatherState.Unknown;
+				ResetForecast();
 			}
 
 			lastVessel = vessel;
@@ -222,8 +299,13 @@ namespace SituationalAwareness.Core
 		}
 
 		/// <summary>
-		/// The layers' time windows are static per body, so they are read once
-		/// per vessel/body and the forecast itself is pure arithmetic on them.
+		/// The forecast sentence. The layers' clocks always get their say: their
+		/// windows are static per body, read once, and what they promise holds
+		/// anywhere on it. The cloud map then takes over wherever it has
+		/// something to say inside its horizon: sampled at the vessel's own spot
+		/// when it stands still, which gives exact times, and over the zone it
+		/// is crossing when it moves, which gives odds. Too fast or too high for
+		/// either, the line says so.
 		/// </summary>
 		private static SaWeatherForecast BuildForecast(Vessel vessel, SaWeatherState shown, double ut)
 		{
@@ -232,7 +314,250 @@ namespace SituationalAwareness.Core
 			double day = KSPUtil.dateTimeFormatter != null && KSPUtil.dateTimeFormatter.Day > 0
 				? KSPUtil.dateTimeFormatter.Day
 				: 21600.0;
-			return WeatherForecaster.Forecast(windows, shown, ut, HorizonDays * day);
+			SaWeatherForecast clock = WeatherForecaster.Forecast(windows, shown, ut, HorizonDays * day);
+
+			UpdateStationary(vessel, ut);
+			bool fast = UpdateTooFast(vessel);
+			bool high = UpdateTooHigh(vessel);
+			if (fast || high)
+			{
+				if (bodyHasPrecipitation == null)
+				{
+					bodyHasPrecipitation = EveWeatherReader.HasPrecipitationLayers(vessel);
+				}
+				if (bodyHasPrecipitation.Value)
+				{
+					// Speed first: a re-entry is both, and reads as a blackout.
+					timelineCell = double.NaN;
+					areaCell = double.NaN;
+					return new SaWeatherForecast { Kind = fast ? SaForecastKind.SignalLost : SaForecastKind.OutOfRange };
+				}
+			}
+
+			if (!stationary)
+			{
+				timelineCell = double.NaN;
+				return BuildAreaForecast(vessel, shown, ut, clock);
+			}
+
+			// One timeline per grid cell: the search is anchored to absolute UT,
+			// so rebuilding it inside the same cell would find the same thing.
+			double cell = WeatherMapForecast.CellOf(ut);
+			if (cell != timelineCell)
+			{
+				timelineCell = cell;
+				RebuildTimeline(vessel, ut);
+			}
+			if (!mapUsable || mapMismatches >= MapMismatchLimit) return clock;
+
+			SaWeatherForecast map = WeatherMapForecast.Describe(Timeline, FallingClass(shown), ut);
+			return WeatherMapForecast.Combine(map, clock);
+		}
+
+		private static void UpdateStationary(Vessel vessel, double ut)
+		{
+			double speed = vessel.srfSpeed;
+			if (speed > MovingAboveSpeed)
+			{
+				stationary = false;
+				hasMoved = true;
+				slowSinceUT = double.NaN;
+				return;
+			}
+			if (speed >= StationaryBelowSpeed)
+			{
+				// Between the bounds nothing changes, but it does not count
+				// towards the wait either.
+				if (!stationary) slowSinceUT = double.NaN;
+				return;
+			}
+			if (stationary) return;
+			if (double.IsNaN(slowSinceUT) || ut < slowSinceUT) slowSinceUT = ut;
+			double dwell = hasMoved ? StationaryDwellSec : StationaryDwellAtLoadSec;
+			if (ut - slowSinceUT >= dwell) stationary = true;
+		}
+
+		private static void RebuildTimeline(Vessel vessel, double ut)
+		{
+			mapUsable = EveWeatherReader.PrepareForecast(vessel);
+			if (!mapUsable) return;
+			try
+			{
+				// Created here rather than in a field initialiser: this body
+				// only ever runs with EVE loaded.
+				if (mapSampler == null) mapSampler = EveWeatherReader.SampleForecast;
+				WeatherMapForecast.BuildTimeline(mapSampler, ut, Timeline);
+				CompareWithLive(ut);
+			}
+			catch (Exception e)
+			{
+				mapUsable = false;
+				WarnMapFailed(e);
+			}
+		}
+
+		/// <summary>
+		/// The self-check: asks the sampler prepared at the vessel's own spot
+		/// what is falling right now and compares it with the live reading.
+		/// </summary>
+		private static void CompareWithLive(double ut)
+		{
+			SaPrecipClass live = cached.PrecipIntensity01 > 0.0
+				? SaWeatherStates.PrecipClassOf(cached.RawState)
+				: SaPrecipClass.None;
+			SaPrecipClass sampled = mapSampler(ut).Class;
+			mapMismatches = sampled == live ? 0 : mapMismatches + 1;
+			if (mapMismatches == MapMismatchLimit && !mapWarned)
+			{
+				mapWarned = true;
+				Debug.LogWarning("[SA] Map forecast disagrees with the live weather reading at UT "
+					+ ut.ToString("0") + " (live " + live + ", sampled " + sampled
+					+ "): using the layers' clocks until they agree again.");
+			}
+		}
+
+		private static void WarnMapFailed(Exception e)
+		{
+			if (mapWarned) return;
+			mapWarned = true;
+			Debug.LogWarning("[SA] Map forecast failed, using the layers' clocks: " + e.Message);
+		}
+
+		private static bool UpdateTooFast(Vessel vessel)
+		{
+			double limit = WeatherAreaForecast.TooFastSpeed(vessel.mainBody.Radius);
+			double speed = vessel.horizontalSrfSpeed;
+			if (speed > limit) tooFast = true;
+			else if (speed < limit * TooFastReleaseFactor) tooFast = false;
+			return tooFast;
+		}
+
+		/// <summary>
+		/// Upper atmosphere, by the altitude the game itself uses to tell flying
+		/// low from flying high. By altitude alone: the game calls a suborbital
+		/// vessel "in space" at any height, and it is the height that matters
+		/// here. Never on the ground, and never on an airless body, where that
+		/// altitude is a placeholder.
+		/// </summary>
+		private static bool UpdateTooHigh(Vessel vessel)
+		{
+			CelestialBody body = vessel.mainBody;
+			bool onGround = vessel.situation == Vessel.Situations.LANDED
+				|| vessel.situation == Vessel.Situations.SPLASHED
+				|| vessel.situation == Vessel.Situations.PRELAUNCH;
+			if (!body.atmosphere || body.scienceValues == null || onGround)
+			{
+				tooHigh = false;
+				return false;
+			}
+			double boundary = body.scienceValues.flyingAltitudeThreshold;
+			if (vessel.altitude >= boundary) tooHigh = true;
+			else if (vessel.altitude < boundary - HighAltitudeReleaseM) tooHigh = false;
+			return tooHigh;
+		}
+
+		/// <summary>
+		/// The sentence for a moving vessel: the zone under it, evaluated once
+		/// per zone and per five-minute cell and kept until one of the two
+		/// changes. Falls back to the layers' clocks when the map cannot be
+		/// sampled or has lost track of EVE.
+		/// </summary>
+		private static SaWeatherForecast BuildAreaForecast(Vessel vessel, SaWeatherState shown, double ut,
+			SaWeatherForecast clock)
+		{
+			double lat = vessel.latitude;
+			double lon = vessel.longitude;
+			bool newZone = !zoneKnown || !WeatherAreaForecast.Contains(zoneBand, zoneWedge, lat, lon);
+			if (newZone)
+			{
+				WeatherAreaForecast.ZoneOf(lat, lon, out zoneBand, out zoneWedge);
+				zoneKnown = true;
+			}
+
+			// Ground level under the vessel; over water, the surface.
+			double ground = vessel.terrainAltitude;
+			if (vessel.mainBody.ocean && ground < 0.0) ground = 0.0;
+			double cell = WeatherAreaForecast.CellOf(ut);
+			bool due = cell != areaCell || Math.Abs(ground - areaAltitude) > AreaAltitudeToleranceM;
+			if (newZone || (due && Time.realtimeSinceStartup - areaRealTime >= AreaMinRealIntervalSec))
+			{
+				areaCell = cell;
+				areaAltitude = ground;
+				areaRealTime = Time.realtimeSinceStartup;
+				RebuildArea(vessel, ut);
+			}
+			if (!areaUsable || mapMismatches >= MapMismatchLimit) return clock;
+
+			SaWeatherForecast area = WeatherAreaForecast.Describe(areaShare, areaClass, FallingClass(shown));
+			return WeatherAreaForecast.Combine(area, clock);
+		}
+
+		private static void RebuildArea(Vessel vessel, double ut)
+		{
+			areaUsable = false;
+			WeatherAreaForecast.FillPoints(zoneBand, zoneWedge, AreaLats, AreaLons, AreaWeights);
+			if (!EveWeatherReader.PrepareArea(vessel, AreaLats, AreaLons, areaAltitude)) return;
+			try
+			{
+				// Created here rather than in field initialisers: this body
+				// only ever runs with EVE loaded.
+				if (areaSampler == null) areaSampler = EveWeatherReader.SampleArea;
+				if (mapSampler == null) mapSampler = EveWeatherReader.SampleForecast;
+				WeatherAreaForecast.Evaluate(areaSampler, AreaWeights, areaCell, out areaShare, out areaClass);
+				areaUsable = true;
+				if (EveWeatherReader.PrepareForecast(vessel)) CompareWithLive(ut);
+
+				// One line whenever the zone's call changes: the only way to
+				// check the sentence on screen against the map afterwards.
+				SaForecastKind kind = WeatherAreaForecast.Describe(areaShare, areaClass, SaPrecipClass.None).Kind;
+				if (kind != areaLoggedKind)
+				{
+					areaLoggedKind = kind;
+					Debug.Log("[SA] Area forecast: zone " + zoneBand + "/" + zoneWedge
+						+ ", UT " + (areaCell * WeatherAreaForecast.CellSec).ToString("0", CultureInfo.InvariantCulture)
+						+ ", ground " + areaAltitude.ToString("0", CultureInfo.InvariantCulture)
+						+ " m, share " + areaShare.ToString("0.000", CultureInfo.InvariantCulture)
+						+ " " + areaClass + " -> " + kind);
+				}
+			}
+			catch (Exception e)
+			{
+				areaUsable = false;
+				WarnMapFailed(e);
+			}
+		}
+
+		/// <summary>
+		/// The precipitation class the forecast should treat as "falling now".
+		/// A thunderstorm with nothing falling (a gas giant's electrified deck)
+		/// is a sky state as far as the forecast goes: there is no precipitation
+		/// for it to end.
+		/// </summary>
+		private static SaPrecipClass FallingClass(SaWeatherState shown)
+		{
+			if (shown == cached.RawState && cached.PrecipIntensity01 <= 0.0) return SaPrecipClass.None;
+			return SaWeatherStates.PrecipClassOf(shown);
+		}
+
+		private static void ResetForecast()
+		{
+			stationary = false;
+			hasMoved = false;
+			slowSinceUT = double.NaN;
+			Timeline.Clear();
+			timelineCell = double.NaN;
+			mapUsable = false;
+			mapMismatches = 0;
+			mapWarned = false;
+			bodyHasPrecipitation = null;
+			tooFast = false;
+			tooHigh = false;
+			zoneKnown = false;
+			areaCell = double.NaN;
+			areaAltitude = double.NaN;
+			areaRealTime = float.NegativeInfinity;
+			areaUsable = false;
+			areaLoggedKind = SaForecastKind.None;
 		}
 
 		private static SaWeatherReadout Build(Vessel vessel, double ut)
@@ -350,9 +675,17 @@ namespace SituationalAwareness.Core
 		/// </summary>
 		private static SaWeatherState PrecipitationState(EveLayerReading layer, CelestialBody body)
 		{
-			if (layer.FallSpeed >= LiquidFallSpeed)
+			return PrecipitationState(layer.FallSpeed, layer.HasLightning, layer.LightningFrequency, body);
+		}
+
+		/// <summary>The same call on bare numbers, shared with the forecast
+		/// sampler so a predicted event is named exactly as it will be shown.</summary>
+		internal static SaWeatherState PrecipitationState(float fallSpeed, bool hasLightning, float lightningFrequency,
+			CelestialBody body)
+		{
+			if (fallSpeed >= LiquidFallSpeed)
 			{
-				bool thunder = layer.HasLightning && layer.LightningFrequency >= ThunderstormLightning;
+				bool thunder = hasLightning && lightningFrequency >= ThunderstormLightning;
 				return thunder ? SaWeatherState.Thunderstorm : SaWeatherState.Rain;
 			}
 			// Slow particles: snow where there is water to freeze, dust where
@@ -373,6 +706,7 @@ namespace SituationalAwareness.Core
 			shownState = SaWeatherState.Unknown;
 			candidateState = SaWeatherState.Unknown;
 			windows = null;
+			ResetForecast();
 			if (Available) EveWeatherReader.ClearCaches();
 		}
 	}

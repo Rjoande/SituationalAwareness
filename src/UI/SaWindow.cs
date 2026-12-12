@@ -1616,10 +1616,10 @@ namespace SituationalAwareness.UI
 		}
 
 		/// <summary>
-		/// The forecast sentence (WeatherForecaster): lowercase, dim, two
-		/// points smaller than the state, after a blank line. Hidden — spacer
-		/// included — when there is nothing to say, so an unforecastable body
-		/// looks exactly as it did before the feature existed.
+		/// The forecast sentence: lowercase, dim, two points smaller than the
+		/// state, after a blank line, and short enough for one line. Hidden,
+		/// spacer included, when there is nothing to say, so an unforecastable
+		/// body looks exactly as it did before the feature existed.
 		/// </summary>
 		private void SetWeatherForecast(SaWeatherForecast forecast, double ut)
 		{
@@ -1629,51 +1629,88 @@ namespace SituationalAwareness.UI
 			weatherForecastLabel.gameObject.SetActive(show);
 			if (!show) return;
 
-			string when = FormatForecastDuration(forecast.Seconds);
 			string text;
 			switch (forecast.Kind)
 			{
+				case SaForecastKind.Arrives:
+					text = Localizer.Format("#LOC_SA_forecast_arrives_" + ForecastStateSuffix(forecast.State),
+						FormatForecastDuration(forecast.Seconds));
+					break;
+				case SaForecastKind.Imminent:
+					text = Loc("#LOC_SA_forecast_imminent_" + ForecastStateSuffix(forecast.State));
+					break;
+				case SaForecastKind.EndsIn:
+					text = Localizer.Format("#LOC_SA_forecast_endsIn", FormatForecastDuration(forecast.Seconds));
+					break;
+				case SaForecastKind.Improving:
+					text = Loc("#LOC_SA_forecast_improving");
+					break;
+				case SaForecastKind.Lasts:
+					text = Localizer.Format("#LOC_SA_forecast_lasts", FormatForecastDuration(forecast.Seconds, 1));
+					break;
+				case SaForecastKind.Unsettled:
+					text = Loc("#LOC_SA_forecast_unsettled");
+					break;
 				case SaForecastKind.Ends:
-					text = Localizer.Format("#LOC_SA_forecast_ends", ForecastStateName(forecast.State), when);
+					text = Localizer.Format("#LOC_SA_forecast_ends", FormatForecastDuration(forecast.Seconds));
 					break;
 				case SaForecastKind.Risk:
-					text = Localizer.Format("#LOC_SA_forecast_risk", ForecastStateName(forecast.State), when);
+					text = Localizer.Format("#LOC_SA_forecast_risk_" + ForecastClassSuffix(forecast.State),
+						FormatForecastDuration(forecast.Seconds));
 					break;
 				case SaForecastKind.Possible:
-					text = Localizer.Format("#LOC_SA_forecast_possible", ForecastStateName(forecast.State), when);
+					text = Localizer.Format("#LOC_SA_forecast_possible_" + ForecastClassSuffix(forecast.State),
+						FormatForecastDuration(forecast.Seconds));
 					break;
-				case SaForecastKind.Changeable:
-					// Three wordings for the same fact, rotated per weather
-					// window and not per tick: the seed is the UT of the next
-					// transition, constant until the front changes.
-					long seed = (long)((ut + forecast.Seconds) / 60.0);
-					int variant = (int)(seed % ChangeableWordings) + 1;
-					text = Loc("#LOC_SA_forecast_changeable_" + variant);
+				case SaForecastKind.AreaIsolated:
+					text = Loc("#LOC_SA_forecast_area_isolated_" + ForecastClassSuffix(forecast.State));
+					break;
+				case SaForecastKind.AreaScattered:
+					text = Loc("#LOC_SA_forecast_area_scattered_" + ForecastClassSuffix(forecast.State));
+					break;
+				case SaForecastKind.AreaWidespread:
+					text = Loc("#LOC_SA_forecast_area_widespread_" + ForecastClassSuffix(forecast.State));
+					break;
+				case SaForecastKind.SignalLost:
+					text = Loc("#LOC_SA_forecast_signalLost");
+					break;
+				case SaForecastKind.OutOfRange:
+					text = Loc("#LOC_SA_forecast_outOfRange");
 					break;
 				default:
-					// The horizon is a round number of days: "3d+", not "3d 0h+".
+					// The horizon is a round number: "1h+", "6h+" or "3d+", not "3d 0h+".
 					text = Localizer.Format("#LOC_SA_forecast_stable", FormatForecastDuration(forecast.Seconds, 1));
 					break;
 			}
 			weatherForecastLabel.text = text;
 		}
 
-		private const int ChangeableWordings = 3;
-
 		/// <summary>
-		/// Short, lowercase state names for the forecast sentence, on their own
-		/// keys rather than the state label's: a full name does not fit a 9px line
-		/// with a time after it. Never the flavor name either, for the same reason.
+		/// Key suffix for the sentences that name what arrives. Each state has
+		/// its own whole sentence rather than a name dropped into a template: the
+		/// natural word differs by sentence ("snow in 40m", "snowfall imminent")
+		/// and by language. Never the flavor name: the line has no room for it.
 		/// </summary>
-		private static string ForecastStateName(SaWeatherState state)
+		private static string ForecastStateSuffix(SaWeatherState state)
 		{
 			switch (state)
 			{
-				case SaWeatherState.Rain: return Loc("#LOC_SA_forecast_rain");
-				case SaWeatherState.Snow: return Loc("#LOC_SA_forecast_snow");
-				case SaWeatherState.Thunderstorm: return Loc("#LOC_SA_forecast_thunderstorm");
-				case SaWeatherState.DustStorm: return Loc("#LOC_SA_forecast_dustStorm");
-				default: return Loc("#LOC_SA_weather_clear");
+				case SaWeatherState.Snow: return "snow";
+				case SaWeatherState.Thunderstorm: return "thunderstorm";
+				case SaWeatherState.DustStorm: return "dustStorm";
+				default: return "rain";
+			}
+		}
+
+		/// <summary>Key suffix for the clock and zone sentences, which only know
+		/// the class of weather.</summary>
+		private static string ForecastClassSuffix(SaWeatherState state)
+		{
+			switch (state)
+			{
+				case SaWeatherState.Snow: return "snow";
+				case SaWeatherState.DustStorm: return "dust";
+				default: return "rain";
 			}
 		}
 

@@ -121,6 +121,10 @@ namespace SituationalAwareness.Core
 	/// normalised 0..1 rather than an index, and SampleCoverage keeps returning a
 	/// stale non-zero coverage for a layer whose time window has closed, so every
 	/// reading must be gated on GetFadeForUT.
+	///
+	/// The reflection reaches into private members (TimeSettings' five fields,
+	/// the particle field, the lightning config, the vertical coverage curves):
+	/// if an EVE release renames one, what depends on it switches off quietly.
 	/// </summary>
 	internal static class EveWeatherReader
 	{
@@ -133,6 +137,7 @@ namespace SituationalAwareness.Core
 		private static FieldInfo particleFieldField;
 		private static FieldInfo particleConfigNameField;
 		private static FieldInfo lightningField;
+		private static FieldInfo curvesField;
 		private static FieldInfo timeUnitField;
 		private static FieldInfo timeDurationField;
 		private static FieldInfo timeOffsetField;
@@ -422,6 +427,335 @@ namespace SituationalAwareness.Core
 			return result;
 		}
 
+		// --- Sampling the cloud map at a future UT ---------------------------
+
+		/// <summary>One precipitation layer prepared for future sampling: the EVE
+		/// objects (typed object, see class summary) plus everything about the
+		/// vessel's spot that does not change while it stands still.</summary>
+		private struct ForecastLayer
+		{
+			public object Layer;
+			public object Pqs;
+			public object Time;
+			public Texture2D Curves;
+			/// <summary>The vessel in the frame EVE rotates its maps in.</summary>
+			public Vector3 LocalPosition;
+			/// <summary>Height inside the layer's shell, 0 at its base, 1 at its top.</summary>
+			public float ShellFraction;
+			public float GateMin;
+			public float GateSpan;
+			public float FallSpeed;
+			public bool HasLightning;
+		}
+
+		private static readonly List<ForecastLayer> ForecastLayers = new List<ForecastLayer>();
+		private static CelestialBody forecastBody;
+
+		/// <summary>
+		/// Captures the vessel's position against every layer of its body that
+		/// can drop something, ready for <see cref="SampleForecast"/>. False when
+		/// the body has no such layer, or when one of them cannot be sampled
+		/// (EVE renamed a private field, a map is not readable): the map forecast
+		/// is then unavailable as a whole, a partial one being worse than none.
+		/// </summary>
+		internal static bool PrepareForecast(Vessel vessel)
+		{
+			ForecastLayers.Clear();
+			forecastBody = null;
+			if (vessel == null || vessel.mainBody == null) return false;
+
+			try
+			{
+				string bodyName = vessel.mainBody.bodyName;
+				List<CloudsObject> layers = GenericEVEManager<CloudsObject>.GetObjectList()
+					.Where(x => x.Body == bodyName && x.LayerRaymarchedVolume != null)
+					.ToList();
+
+				ResolveReflection();
+				Vector3 here = vessel.transform.position;
+				bool anyPrecipLayer = false;
+				foreach (CloudsObject obj in layers)
+				{
+					CloudsRaymarchedVolume layer = obj.LayerRaymarchedVolume;
+					ParticleFieldConfig pf = GetParticleFieldConfig(layer);
+					if (!IsPrecipitationField(pf, out float gateSpan)) continue;
+					anyPrecipLayer = true;
+
+					CloudsPQS pqs = layer.CloudsPQS;
+					Texture2D curves = curvesField != null ? curvesField.GetValue(layer) as Texture2D : null;
+					if (pqs == null || curves == null || layer.ParentTransform == null)
+					{
+						ForecastLayers.Clear();
+						return false;
+					}
+
+					// Same two exits as SampleCoverage: below the body's radius,
+					// or outside the layer's shell, the layer gives nothing here
+					// at any UT.
+					float radius = (here - layer.ParentTransform.position).magnitude;
+					float shell = layer.OuterSphereRadius - layer.InnerSphereRadius;
+					if (radius < layer.PlanetRadius || shell <= 0f) continue;
+					float fraction = (radius - layer.InnerSphereRadius) / shell;
+					if (fraction < 0f || fraction > 1f) continue;
+
+					ForecastLayers.Add(new ForecastLayer
+					{
+						Layer = layer,
+						Pqs = pqs,
+						Time = pqs.TimeSettings,
+						Curves = curves,
+						// CloudsPQS sits on the body's PQS with an identity local
+						// transform: its frame is the one EVE's world-to-planet
+						// matrix leads to.
+						LocalPosition = pqs.transform.InverseTransformPoint(here),
+						ShellFraction = fraction,
+						GateMin = pf.MinCoverageThreshold,
+						GateSpan = gateSpan,
+						FallSpeed = pf.FallSpeed,
+						HasLightning = HasLightning(layer)
+					});
+				}
+				if (!anyPrecipLayer) return false;
+				forecastBody = vessel.mainBody;
+				return true;
+			}
+			catch (Exception e)
+			{
+				Debug.LogWarning("[SA] EVE forecast setup failed: " + e.Message);
+				ForecastLayers.Clear();
+				return false;
+			}
+		}
+
+		/// <summary>
+		/// What would be falling on the prepared spot at <paramref name="ut"/>:
+		/// EVE's own SampleCoverage and particle gate, rebuilt for a UT other than
+		/// now. The map's rotation is a pure function of UT (GetMainRotationAtUT)
+		/// and so is the time window (GetFadeForUT); the live fade multipliers
+		/// are deliberately not used, a layer outside its window keeps the last
+		/// value it had. Throws on an EVE-side surprise: the caller turns that
+		/// into "no map forecast".
+		/// </summary>
+		internal static SaPrecipSample SampleForecast(double ut)
+		{
+			SaPrecipSample result = default(SaPrecipSample);
+			if (forecastBody == null) return result;
+
+			double bodyAngle = (forecastBody.initialRotation + 360.0 * forecastBody.rotPeriodRecip * ut) % 360.0;
+			float strongest = WeatherClassifier.PrecipitatingIntensity;
+			for (int i = 0; i < ForecastLayers.Count; i++)
+			{
+				ForecastLayer prepared = ForecastLayers[i];
+				TimeSettings time = prepared.Time as TimeSettings;
+				float fade = time != null ? time.GetFadeForUT(ut) : 1f;
+				if (fade <= 0f) continue;
+
+				CloudsRaymarchedVolume layer = (CloudsRaymarchedVolume)prepared.Layer;
+				((CloudsPQS)prepared.Pqs).GetMainRotationAtUT(ut, bodyAngle, out QuaternionD _, out Matrix4x4 rotation);
+				Vector3 direction = rotation.MultiplyPoint(prepared.LocalPosition).normalized;
+
+				float intensity = GateIntensity(layer, prepared, direction, fade, out float cloudType);
+				if (intensity <= strongest) continue;
+
+				strongest = intensity;
+				result.State = WeatherClassifier.PrecipitationState(prepared.FallSpeed, prepared.HasLightning,
+					layer.GetInterpolatedCloudTypeLightningFrequency(cloudType), forecastBody);
+				result.Class = SaWeatherStates.PrecipClassOf(result.State);
+			}
+			return result;
+		}
+
+		/// <summary>EVE's particle gate for one layer in one direction of its
+		/// rotating map: coverage x the cloud type's height curve x the time
+		/// fade, through the gate's thresholds, x the type's particle density.</summary>
+		private static float GateIntensity(CloudsRaymarchedVolume layer, ForecastLayer prepared, Vector3 direction,
+			float fade, out float cloudType)
+		{
+			float coverage = layer.CoverageMap != null ? layer.CoverageMap.Sample(direction).a : 1f;
+			cloudType = layer.CloudTypeMap != null ? layer.CloudTypeMap.Sample(direction).r : 0f;
+			coverage *= prepared.Curves.GetPixelBilinear(cloudType, prepared.ShellFraction).r * fade;
+			if (float.IsNaN(coverage)) return 0f;
+			return Mathf.Clamp01((coverage - prepared.GateMin) / prepared.GateSpan)
+				* layer.GetInterpolatedCloudTypeParticleFieldDensity(cloudType);
+		}
+
+		/// <summary>A particle field big enough to be weather, with a usable gate.</summary>
+		private static bool IsPrecipitationField(ParticleFieldConfig pf, out float gateSpan)
+		{
+			gateSpan = 0f;
+			if (pf == null || pf.FieldParticleCount < WeatherClassifier.MinWeatherParticleCount) return false;
+			gateSpan = pf.MaxCoverageThreshold - pf.MinCoverageThreshold;
+			return gateSpan > 0f;
+		}
+
+		/// <summary>Whether anything can fall on this body at all: where nothing
+		/// can, there is no forecast and nothing to say about its absence.</summary>
+		internal static bool HasPrecipitationLayers(Vessel vessel)
+		{
+			if (vessel == null || vessel.mainBody == null) return false;
+			try
+			{
+				string bodyName = vessel.mainBody.bodyName;
+				foreach (CloudsObject obj in GenericEVEManager<CloudsObject>.GetObjectList())
+				{
+					if (obj.Body != bodyName || obj.LayerRaymarchedVolume == null) continue;
+					if (IsPrecipitationField(GetParticleFieldConfig(obj.LayerRaymarchedVolume), out float _)) return true;
+				}
+			}
+			catch (Exception e)
+			{
+				Debug.LogWarning("[SA] EVE layer enumeration failed: " + e.Message);
+			}
+			return false;
+		}
+
+		// --- Sampling a whole zone at a future UT ----------------------------
+		// The same sampling as above, for many ground points at once: the
+		// positions are fixed in each layer's own frame when the zone is
+		// prepared, then every UT costs one map rotation per layer.
+
+		private static readonly List<ForecastLayer> AreaLayers = new List<ForecastLayer>();
+		private static readonly List<SaPrecipClass> AreaLayerClass = new List<SaPrecipClass>();
+		private static Vector3[] areaWorld = new Vector3[0];
+		private static Vector3[] areaPositions = new Vector3[0];
+		private static float[] areaStrongest = new float[0];
+		private static int areaPointCount;
+		private static CelestialBody areaBody;
+
+		/// <summary>
+		/// Captures a set of ground points (all at <paramref name="altitude"/>
+		/// above sea level) against every layer of the vessel's body that can
+		/// drop something, ready for <see cref="SampleArea"/>. False under the
+		/// same conditions as <see cref="PrepareForecast"/>. True with no layer
+		/// retained when the points sit outside every rain shell: nothing ever
+		/// falls there, which is an answer.
+		/// </summary>
+		internal static bool PrepareArea(Vessel vessel, List<double> lats, List<double> lons, double altitude)
+		{
+			AreaLayers.Clear();
+			AreaLayerClass.Clear();
+			areaBody = null;
+			areaPointCount = 0;
+			if (vessel == null || vessel.mainBody == null || lats.Count == 0) return false;
+
+			try
+			{
+				CelestialBody body = vessel.mainBody;
+				string bodyName = body.bodyName;
+				List<CloudsObject> layers = GenericEVEManager<CloudsObject>.GetObjectList()
+					.Where(x => x.Body == bodyName && x.LayerRaymarchedVolume != null)
+					.ToList();
+
+				ResolveReflection();
+				int count = lats.Count;
+				if (areaWorld.Length < count)
+				{
+					areaWorld = new Vector3[count];
+					areaStrongest = new float[count];
+				}
+				if (areaPositions.Length < count * layers.Count) areaPositions = new Vector3[count * layers.Count];
+				for (int i = 0; i < count; i++)
+				{
+					areaWorld[i] = body.GetWorldSurfacePosition(lats[i], lons[i], altitude);
+				}
+
+				bool anyPrecipLayer = false;
+				foreach (CloudsObject obj in layers)
+				{
+					CloudsRaymarchedVolume layer = obj.LayerRaymarchedVolume;
+					ParticleFieldConfig pf = GetParticleFieldConfig(layer);
+					if (!IsPrecipitationField(pf, out float gateSpan)) continue;
+					anyPrecipLayer = true;
+
+					CloudsPQS pqs = layer.CloudsPQS;
+					Texture2D curves = curvesField != null ? curvesField.GetValue(layer) as Texture2D : null;
+					if (pqs == null || curves == null || layer.ParentTransform == null)
+					{
+						AreaLayers.Clear();
+						AreaLayerClass.Clear();
+						return false;
+					}
+
+					// Every point is at the same altitude, so one of them places
+					// them all in the layer's shell.
+					float radius = (areaWorld[0] - layer.ParentTransform.position).magnitude;
+					float shell = layer.OuterSphereRadius - layer.InnerSphereRadius;
+					if (radius < layer.PlanetRadius || shell <= 0f) continue;
+					float fraction = (radius - layer.InnerSphereRadius) / shell;
+					if (fraction < 0f || fraction > 1f) continue;
+
+					int offset = AreaLayers.Count * count;
+					for (int i = 0; i < count; i++)
+					{
+						areaPositions[offset + i] = pqs.transform.InverseTransformPoint(areaWorld[i]);
+					}
+					AreaLayers.Add(new ForecastLayer
+					{
+						Layer = layer,
+						Pqs = pqs,
+						Time = pqs.TimeSettings,
+						Curves = curves,
+						ShellFraction = fraction,
+						GateMin = pf.MinCoverageThreshold,
+						GateSpan = gateSpan,
+						FallSpeed = pf.FallSpeed
+					});
+					// Lightning does not change the class, only the state's name.
+					AreaLayerClass.Add(SaWeatherStates.PrecipClassOf(
+						WeatherClassifier.PrecipitationState(pf.FallSpeed, false, 0f, body)));
+				}
+				if (!anyPrecipLayer) return false;
+				areaBody = body;
+				areaPointCount = count;
+				return true;
+			}
+			catch (Exception e)
+			{
+				Debug.LogWarning("[SA] EVE forecast setup failed: " + e.Message);
+				AreaLayers.Clear();
+				AreaLayerClass.Clear();
+				return false;
+			}
+		}
+
+		/// <summary>
+		/// The class of what would be falling on each prepared point at
+		/// <paramref name="ut"/>, None where nothing would. Throws on an
+		/// EVE-side surprise, like <see cref="SampleForecast"/>.
+		/// </summary>
+		internal static void SampleArea(double ut, SaPrecipClass[] classes)
+		{
+			int count = areaPointCount;
+			for (int i = 0; i < count; i++)
+			{
+				classes[i] = SaPrecipClass.None;
+				areaStrongest[i] = WeatherClassifier.PrecipitatingIntensity;
+			}
+			if (areaBody == null) return;
+
+			double bodyAngle = (areaBody.initialRotation + 360.0 * areaBody.rotPeriodRecip * ut) % 360.0;
+			for (int l = 0; l < AreaLayers.Count; l++)
+			{
+				ForecastLayer prepared = AreaLayers[l];
+				TimeSettings time = prepared.Time as TimeSettings;
+				float fade = time != null ? time.GetFadeForUT(ut) : 1f;
+				if (fade <= 0f) continue;
+
+				CloudsRaymarchedVolume layer = (CloudsRaymarchedVolume)prepared.Layer;
+				((CloudsPQS)prepared.Pqs).GetMainRotationAtUT(ut, bodyAngle, out QuaternionD _, out Matrix4x4 rotation);
+				SaPrecipClass layerClass = AreaLayerClass[l];
+				int offset = l * count;
+				for (int i = 0; i < count; i++)
+				{
+					Vector3 direction = rotation.MultiplyPoint(areaPositions[offset + i]).normalized;
+					float intensity = GateIntensity(layer, prepared, direction, fade, out float _);
+					if (intensity <= areaStrongest[i]) continue;
+					areaStrongest[i] = intensity;
+					classes[i] = layerClass;
+				}
+			}
+		}
+
 		private static void ResolveReflection()
 		{
 			if (reflectionResolved) return;
@@ -429,6 +763,7 @@ namespace SituationalAwareness.Core
 			const BindingFlags Flags = BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public;
 			particleFieldField = typeof(CloudsRaymarchedVolume).GetField("particleField", Flags);
 			lightningField = typeof(CloudsRaymarchedVolume).GetField("lightning", Flags);
+			curvesField = typeof(CloudsRaymarchedVolume).GetField("curvesTexture", Flags);
 			particleConfigNameField = particleFieldField?.FieldType.GetField("particleFieldConfig", Flags);
 			timeUnitField = typeof(TimeSettings).GetField("unit", Flags);
 			timeDurationField = typeof(TimeSettings).GetField("duration", Flags);
@@ -446,6 +781,12 @@ namespace SituationalAwareness.Core
 			ParticleFieldCache.Clear();
 			LightningCache.Clear();
 			WindowCache.Clear();
+			ForecastLayers.Clear();
+			forecastBody = null;
+			AreaLayers.Clear();
+			AreaLayerClass.Clear();
+			areaBody = null;
+			areaPointCount = 0;
 		}
 	}
 }

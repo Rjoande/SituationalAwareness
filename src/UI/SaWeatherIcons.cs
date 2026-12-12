@@ -78,8 +78,14 @@ namespace SituationalAwareness.UI
 				: null;
 			if (texture != null)
 			{
+				// SA's icons ship as DDS with a mip chain. Without trilinear
+				// filtering the GPU snaps to one level, and the small strip icon
+				// comes out either aliased or soft.
+				texture.filterMode = FilterMode.Trilinear;
+				// FullRect: a tight outline needs readable pixels, which a DDS
+				// texture does not have.
 				sprite = Sprite.Create(texture, new Rect(0f, 0f, texture.width, texture.height),
-					new Vector2(0.5f, 0.5f));
+					new Vector2(0.5f, 0.5f), 100f, 0, SpriteMeshType.FullRect);
 			}
 			Cache[path] = sprite;
 			return sprite;
