@@ -30,19 +30,26 @@ What it does
   atmosphere or orbiting one directly.
 - CommNet signal strength as a stock-styled colored LED, and a Sol counter for
   the local calendar day.
-- Weather (needs EVE volumetric clouds): icon plus state - clear, cloudy, fog,
-  rain, snow, thunderstorm, dust storm - classified on what the clouds
-  physically are (optical depth, particle rendering, fall speed, lightning),
-  never on layer names, so it works with any volumetrics pack. Without EVE
-  there is simply no weather section. Per-body names and icons live in
-  WeatherFlavor.cfg and are ModuleManager-patchable by planet packs.
-- Weather forecast: a line under the state ("rain ends within 1h 20m", "dust
-  storm risk in 1d 4h", "stable for 3d+", "changeable") from the cloud layers'
-  own on/off clocks. It promises only what the clock can back: when a weather
-  system switches is exact, whether its clouds reach you is not, hence "risk"
-  and "possible". EVE's weather cycles are anchored to the save's universal
-  time, so they are the same in every save and time warp advances them
-  normally.
+- Weather (needs EVE volumetric clouds): icon plus state - clear, mostly
+  clear, cloudy, fog, rain, snow, thunderstorm, dust storm - classified on
+  what the clouds physically are (optical depth, particle rendering, fall
+  speed, lightning), never on layer names, so it works with any volumetrics
+  pack. Mostly clear is thin high cloud or a few scattered clouds; cloudy is
+  real cloud decks above you. Without EVE there is simply no weather section.
+  Per-body names and icons live in WeatherFlavor.cfg and are
+  ModuleManager-patchable by planet packs.
+- Weather forecast: a line under the state, about precipitation only. A
+  vessel standing still gets exact times read from the cloud map at its own
+  spot, six hours ahead ("rain in 40m", "ends in 14m", "stable for 6h+"). A
+  vessel on the move gets the outlook for the area under it over the next
+  hour, without times ("isolated showers", "scattered showers", "widespread
+  rain", "stable for 1h+"); too fast it reads "signal lost", in the upper
+  atmosphere "out of range". Beyond the map's six hours the cloud layers' own
+  on/off clocks still speak ("dust storm risk in 1d 4h", "stable for 3d+").
+  Where nothing can be said there is no line. EVE's weather is anchored to
+  the save's universal time, so it is the same in every save and time warp
+  advances it normally. Checked in game only against Kerbin's rain on
+  JNSQ-Reborn so far.
 - Science gate (Science/Career, on by default, switchable in Difficulty
   Settings): EXT TEMP, PRESSURE, live GRAVITY and WEATHER read "???" / UNKNOWN
   on a body until the matching experiment (thermometer, barometer, gravimeter,
@@ -55,7 +62,8 @@ What it does
 - Collapsible strip mode for a compact, always-visible readout (including
   weather icon and external temperature), and a toolbar button (stock toolbar
   or Blizzy's, via ToolbarControl). Double-click the title bar to
-  collapse/expand.
+  collapse/expand. Panel and strip stay visible and draggable while the game
+  is paused, behind the pause menu; F2 hides them.
 - Cyclable units: C/K, kPa/atm, g/m.s^2, decimal/DMS coordinates, km/degrees.
   Click a value or its label to switch.
 - Adjustable panel scale (set in Difficulty Settings, one value for every
@@ -158,9 +166,6 @@ them.
 Future plans
 ------------
 
-- Weather forecast, phase B: sample each weather system's cloud map along its
-  drift, so "stable for the next 2h" or "rain in 40m" can be said on bodies
-  like Kerbin where a system is always on.
 - Proper multi-star solar flux.
 - Selectable Sol-counting mode (per-body milestone, JPL-style per-vessel).
 - Smaller polish: retrograde marker on the orbit dial, optional SCANsat
