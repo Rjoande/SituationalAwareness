@@ -166,12 +166,8 @@ them.
 Future plans
 ------------
 
-- Proper multi-star solar flux.
-- Selectable Sol-counting mode (per-body milestone, JPL-style per-vessel).
-- Smaller polish: retrograde marker on the orbit dial, optional SCANsat
-  timezone overlay, a few cosmetic touches.
-- Switchable alternate skins.
-- RPM/MAS support with a dedicated MFD screen.
+What is planned for the next releases is in the roadmap:
+https://github.com/Rjoande/SituationalAwareness/blob/main/ROADMAP.md
 
 
 Sending logs and screenshots
