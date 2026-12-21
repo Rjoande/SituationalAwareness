@@ -77,11 +77,7 @@ You can switch the report off at any time from the same settings page; SA keeps 
 
 ## Future plans
 
-- **Proper multi-star solar flux.** Currently uses the game's raw `vessel.solarFlux`, which is always computed against the system's root star: for a body orbiting a secondary star in a multi-star system that may be a systematic error.
-- **Selectable Sol-counting mode.** Alongside the current universal Sol 1 at UT 0, an optional per-body "milestone" mode (Sol 0 at the first landing ever on that body) and a JPL-style per-vessel mode (Sol 0 at that specific vessel's own first landing, mirroring real Mars rover mission-day counts).
-- **Smaller polish**: correct marker direction on the orbit dial for retrograde orbits, an optional SCANsat map overlay for timezones, a visual cue distinguishing a timer's local-time base from its UT-based one, and a couple of cosmetic touches (rounded status-chip corners, a subtle LED glow).
-- Switchable alternate skins.
-- **RPM/MAS** support with a dedicated MFD screen.
+What is planned for the next releases is in the [roadmap](ROADMAP.md).
 
 ## Sending logs and screenshots
 
