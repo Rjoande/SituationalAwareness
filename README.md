@@ -1,3 +1,8 @@
+![Situational Awareness](https://rjoande.github.io/headers/situational-awareness.jpg)
+
+[![CKAN](https://img.shields.io/badge/CKAN-indexed-3fa34d?labelColor=1b2130)](https://github.com/KSP-CKAN/CKAN-meta/tree/master/SituationalAwareness)
+[![Version](https://img.shields.io/github/v/release/Rjoande/SituationalAwareness?include_prereleases&label=version&labelColor=1b2130&color=f2a541)](https://github.com/Rjoande/SituationalAwareness/releases)
+
 # Situational Awareness
 
 A Kerbal Space Program mod that adds an avionics-style telemetry panel: local time, day/night phase, sun position, atmosphere, and position.
