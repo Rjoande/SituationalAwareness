@@ -14,6 +14,7 @@ Planned changes. Nothing here is a promise: order and scope may change.
 - Local time and weather for each launch site.
 - Sol count: optional per-body mode (Sol 0 at the first landing on that body) and per-vessel mode (Sol 0 at that vessel's own first landing).
 - MFD Extension: SA page with the panel's readouts on the shared IVA monitor.
+- MFD Extension: orbit map with the real shape of the orbit and its light and shadow arcs.
 - Switchable alternate skins for the panel.
 - Timers show whether they count in local time or in UT.
 - Optional time zone overlay on the SCANsat map.

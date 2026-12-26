@@ -80,18 +80,29 @@ namespace SituationalAwareness.Core
 		// SOLAR TIME is on, where exact-position time is available anyway.
 		public double SolarTimeToNextEventSec;
 		public bool SolarNextEventIsSunrise;
+		// Share of the orbital PERIOD spent in light; meaningless, and hidden,
+		// when OrbitIsClosed is false.
 		public double OrbitLitFraction01;
 		public bool NextOrbitEventIsEclipse;
+		// The orbit never crosses the shadow (a high sun angle on the orbit
+		// plane): there is no event to count down to. False around a star, which
+		// has its own label.
+		public bool OrbitHasNoEclipse;
 		// Escape trajectory: the eclipse-transition math is meaningless there, as
 		// the vessel leaves this SoI before any predicted crossing. When true,
 		// TimeToNextEventSec counts down to the SoI change instead (vessel.orbit
 		// .EndUT, the solver's live prediction for the current patch) and
 		// OrbitPeriodSec is forced to infinity, a period that never completes.
 		public bool NextOrbitEventIsSoiChange;
-		// Raw in-plane angles for the orbit ring dial (design doc §6.2); frame
-		// convention in OrbitIllumination.Status.
-		public double OrbitThetaNowRad;
-		public double OrbitPhiRad;
+		// False on an escape trajectory: no period, so the ring has no turn to
+		// show and only tells light from shadow.
+		public bool OrbitIsClosed;
+		// Clock angles for the ring dial (design doc §6.2): one turn is one
+		// period, not one lap in space. Convention in OrbitShadow.
+		public double OrbitClockNowRad;
+		public double OrbitClockShadowHalfRad;
+		public double OrbitClockPeriapsisRad;
+		public bool OrbitShowApsides;
 		// Orbital period (design doc §5.1), shown next to the countdown clock;
 		// overridden on an escape trajectory, see NextOrbitEventIsSoiChange.
 		public double OrbitPeriodSec;

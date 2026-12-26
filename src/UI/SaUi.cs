@@ -36,8 +36,7 @@ namespace SituationalAwareness.UI
 
 		// Orbit ring dial: lit and shadow must stay far apart in brightness to be
 		// told apart at a glance.
-		public static readonly Color OrbitLit = FromHex("9fd0f0");
-		public static readonly Color OrbitShadow = FromHex("152238");
+		public static readonly Color OrbitShadow = FromHex("33538c");
 		public static readonly Color OrbitMarker = Color.white;
 		public static readonly Color OrbitPlanetDefault = FromHex("324254");
 

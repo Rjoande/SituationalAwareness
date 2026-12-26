@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using KSP.Localization;
 using SituationalAwareness.Core;
 using UnityEngine;
 using UnityEngine.UI;
@@ -23,6 +24,7 @@ namespace SituationalAwareness.UI
 		// its own and a fixed gold tone stands in. A secondary star really does
 		// orbit the root Sun and keeps its own colour (see SaReadout.BodyIsSun).
 		private static readonly Color StarDiscColor = new Color(1f, 0.8f, 0.2f, 1f);
+		private const int OrbitSegments = 36;
 		private static readonly List<Vector2> EmptyPoints = new List<Vector2>();
 
 		public class Handle
@@ -34,9 +36,10 @@ namespace SituationalAwareness.UI
 
 			// Orbit (ring centered at origin, radius 30)
 			public GameObject orbitGroup;
-			public SaVectorLine orbitTrack, orbitShadow;
-			public SaVectorDot orbitMarker;
+			public SaVectorSegments orbitRing;
 			public SaVectorDot orbitPlanet;
+			public SaVectorLine orbitPeriapsisTick, orbitApoapsisTick;
+			public Text orbitPeriapsisLabel, orbitApoapsisLabel;
 
 			// Tidal lock (same area as surface, static horizon)
 			public GameObject lockGroup;
@@ -88,11 +91,12 @@ namespace SituationalAwareness.UI
 			// map colour depends on a setting: this one is a placeholder.
 			h.orbitPlanet = NewDot(h.orbitGroup.transform, SaUi.OrbitPlanetDefault);
 			h.orbitPlanet.SetPosition(Vector2.zero, 14f);
-			// Lit/shadow bands: pale blue lit, dark navy shadow, white marker.
-			h.orbitTrack = NewLine(h.orbitGroup.transform, SaUi.OrbitLit, 4f, false);
-			SetPoints(h.orbitTrack, ArcPoints(Vector2.zero, 30f, 0f, 360f));
-			h.orbitShadow = NewLine(h.orbitGroup.transform, SaUi.OrbitShadow, 4f, false);
-			h.orbitMarker = NewDot(h.orbitGroup.transform, SaUi.OrbitMarker);
+			// Amber in light, blue in shadow, white where the vessel is now.
+			h.orbitRing = NewSegments(h.orbitGroup.transform, OrbitSegments, 30f, 4f);
+			h.orbitPeriapsisTick = NewLine(h.orbitGroup.transform, SaUi.TextDim, 1.5f, false);
+			h.orbitApoapsisTick = NewLine(h.orbitGroup.transform, SaUi.TextDim, 1.5f, false);
+			h.orbitPeriapsisLabel = NewApsisLabel(h.orbitGroup.transform, "#autoLOC_6003116");
+			h.orbitApoapsisLabel = NewApsisLabel(h.orbitGroup.transform, "#autoLOC_6003115");
 
 			// --- tidal lock ---
 			h.lockGroup = SaUi.Go("TidalLock", areaRect);
@@ -125,8 +129,7 @@ namespace SituationalAwareness.UI
 			public SaVectorDot surfaceSun;
 
 			public GameObject orbitGroup;
-			public SaVectorLine orbitTrack, orbitShadow;
-			public SaVectorDot orbitMarker;
+			public SaVectorSegments orbitRing;
 
 			public GameObject lockGroup;
 			public SaVectorLine lockHorizon;
@@ -136,6 +139,7 @@ namespace SituationalAwareness.UI
 		private const float StripSurfaceRadius = 11f;
 		private const float StripSurfaceCenterY = -6f;
 		private const float StripOrbitRadius = 10f;
+		private const int StripOrbitSegments = 16;
 
 		public static StripHandle BuildStripIcon(Transform parent)
 		{
@@ -156,12 +160,9 @@ namespace SituationalAwareness.UI
 
 			h.orbitGroup = SaUi.Go("Orbit", areaRect);
 			CenterRect(h.orbitGroup);
-			// Same palette as the extended dial: pale blue lit, dark navy shadow,
-			// white marker.
-			h.orbitTrack = NewLine(h.orbitGroup.transform, SaUi.OrbitLit, 3f, false);
-			SetPoints(h.orbitTrack, ArcPoints(Vector2.zero, StripOrbitRadius, 0f, 360f));
-			h.orbitShadow = NewLine(h.orbitGroup.transform, SaUi.OrbitShadow, 3f, false);
-			h.orbitMarker = NewDot(h.orbitGroup.transform, SaUi.OrbitMarker);
+			// Same ring as the extended dial, with fewer segments: at this size
+			// more of them would run together.
+			h.orbitRing = NewSegments(h.orbitGroup.transform, StripOrbitSegments, StripOrbitRadius, 3f);
 
 			h.lockGroup = SaUi.Go("TidalLock", areaRect);
 			CenterRect(h.lockGroup);
@@ -222,17 +223,7 @@ namespace SituationalAwareness.UI
 				}
 				case SaMode.Orbit:
 				{
-					float thetaDeg = (float)(r.OrbitThetaNowRad * Rad2Deg);
-					float phiDeg = (float)(r.OrbitPhiRad * Rad2Deg);
-					if (phiDeg > 0.05f)
-					{
-						SetPoints(h.orbitShadow, ArcPoints(Vector2.zero, StripOrbitRadius, -90f - phiDeg, -90f + phiDeg));
-					}
-					else
-					{
-						SetPoints(h.orbitShadow, EmptyPoints);
-					}
-					h.orbitMarker.SetPosition(ArcPoint(Vector2.zero, StripOrbitRadius, -90f + thetaDeg), 2.5f);
+					SetOrbitRing(h.orbitRing, r);
 					break;
 				}
 				default:
@@ -386,26 +377,78 @@ namespace SituationalAwareness.UI
 				? (r.BodyIsSun ? StarDiscColor : r.BodyMapColorRaw)
 				: SaUi.OrbitPlanetDefault;
 
-			float thetaDeg = (float)(r.OrbitThetaNowRad * Rad2Deg);
-			float phiDeg = (float)(r.OrbitPhiRad * Rad2Deg);
+			SetOrbitRing(h.orbitRing, r);
 
-			// No shadow when orbiting the star itself: phiRad collapses to 0 there,
-			// and a zero-width arc would pile every join disc on one spot, drawing
-			// a stray dot. Feed no points at all instead.
-			if (phiDeg > 0.05f)
-			{
-				SetPoints(h.orbitShadow, ArcPoints(Vector2.zero, 30f, -90f - phiDeg, -90f + phiDeg));
-			}
-			else
-			{
-				SetPoints(h.orbitShadow, EmptyPoints);
-			}
-			h.orbitMarker.SetPosition(ArcPoint(Vector2.zero, 30f, -90f + thetaDeg), 4f);
+			// Half a period apart by definition, so always opposite on this dial.
+			float periapsisDeg = -90f + (float)(r.OrbitClockPeriapsisRad * Rad2Deg);
+			SetApsis(h.orbitPeriapsisTick, h.orbitPeriapsisLabel, r.OrbitShowApsides, periapsisDeg);
+			SetApsis(h.orbitApoapsisTick, h.orbitApoapsisLabel, r.OrbitShowApsides, periapsisDeg + 180f);
 
-			double phiRad = r.OrbitPhiRad;
-			double shadowFrac = phiRad / Math.PI;
-			double cursorFrac = Wrap01((r.OrbitThetaNowRad + phiRad) / (2.0 * Math.PI));
+			// Same clock as the ring, unrolled from the start of the eclipse. An
+			// open trajectory has no period to unroll: the whole bar shows the
+			// current phase, with no cursor.
+			h.timelineCursor.gameObject.SetActive(r.OrbitIsClosed);
+			if (!r.OrbitIsClosed)
+			{
+				SetTimeline(h, r.PhaseOrbit == SaPhaseOrbit.Eclipse ? 1f : 0f, 1f, 0f);
+				return;
+			}
+			double shadowFrac = r.OrbitClockShadowHalfRad / Math.PI;
+			double cursorFrac = Wrap01((r.OrbitClockNowRad + r.OrbitClockShadowHalfRad) / (2.0 * Math.PI));
 			SetTimeline(h, (float)shadowFrac, 1f, (float)cursorFrac);
+		}
+
+		/// <summary>
+		/// The orbit ring, for both the dial and the strip: a clock of the orbit,
+		/// one turn per period, with mid-eclipse at the bottom. That is what keeps
+		/// the shadow band equal to the printed percentage and the pointer steady
+		/// on an eccentric orbit. The segments at the shadow's edges take a blend
+		/// of the two colours, so the band is not rounded to whole segments.
+		/// </summary>
+		private static void SetOrbitRing(SaVectorSegments ring, SaReadout r)
+		{
+			int n = ring.Count;
+			if (!r.OrbitIsClosed)
+			{
+				Color whole = r.PhaseOrbit == SaPhaseOrbit.Eclipse ? SaUi.OrbitShadow : SaUi.Amber;
+				for (int i = 0; i < n; i++) ring.SetSegment(i, whole);
+				ring.SetPointer(-1);
+				return;
+			}
+
+			double pitch = 2.0 * Math.PI / n;
+			int current = (int)Math.Round(Wrap01(r.OrbitClockNowRad / (2.0 * Math.PI)) * n) % n;
+			for (int i = 0; i < n; i++)
+			{
+				ring.SetSegment(i, i == current
+					? SaUi.OrbitMarker
+					: Color.Lerp(SaUi.Amber, SaUi.OrbitShadow, ShadowShare(i, n, pitch, r.OrbitClockShadowHalfRad)));
+			}
+			ring.SetPointer(current);
+		}
+
+		/// <summary>How much of one ring segment lies in shadow, 0 to 1. The
+		/// bottom one is always full when there is an eclipse at all, however
+		/// short: on a high orbit it would otherwise vanish.</summary>
+		private static float ShadowShare(int index, int count, double pitch, double shadowHalfRad)
+		{
+			if (shadowHalfRad <= 0.0) return 0f;
+			if (index == 0) return 1f;
+			double fromBottom = Math.Min(index, count - index) * pitch;
+			double covered = (shadowHalfRad - fromBottom) / pitch + 0.5;
+			// The top segment is reached by the band from both sides at once.
+			if (2 * index == count) covered *= 2.0;
+			return Mathf.Clamp01((float)covered);
+		}
+
+		/// <summary>Tick outside the ring, name in the gap between ring and planet disc.</summary>
+		private static void SetApsis(SaVectorLine tick, Text label, bool shown, float angleDeg)
+		{
+			tick.gameObject.SetActive(shown);
+			label.gameObject.SetActive(shown);
+			if (!shown) return;
+			SetPoints(tick, new List<Vector2> { ArcPoint(Vector2.zero, 33.5f, angleDeg), ArcPoint(Vector2.zero, 37.5f, angleDeg) });
+			label.rectTransform.anchoredPosition = ArcPoint(Vector2.zero, 21f, angleDeg);
 		}
 
 		private static void UpdateTidalLock(Handle h, SaReadout r)
@@ -473,6 +516,16 @@ namespace SituationalAwareness.UI
 			return line;
 		}
 
+		private static SaVectorSegments NewSegments(Transform parent, int count, float radius, float thickness)
+		{
+			GameObject go = SaUi.Go("Segments", parent);
+			CenterRect(go);
+			SaVectorSegments ring = go.AddComponent<SaVectorSegments>();
+			ring.Setup(count, radius, thickness);
+			ring.raycastTarget = false;
+			return ring;
+		}
+
 		private static SaVectorDot NewDot(Transform parent, Color color)
 		{
 			GameObject go = SaUi.Go("Dot", parent);
@@ -484,6 +537,13 @@ namespace SituationalAwareness.UI
 			dot.color = color;
 			dot.raycastTarget = false;
 			return dot;
+		}
+
+		private static Text NewApsisLabel(Transform parent, string locKey)
+		{
+			Text label = SaUi.Label(parent, Localizer.Format(locKey), 8, SaUi.TextDim, TextAnchor.MiddleCenter);
+			CenterRect(label.gameObject);
+			return label;
 		}
 
 		private static void SetPoints(SaVectorLine line, List<Vector2> points) => line.SetPoints(points);

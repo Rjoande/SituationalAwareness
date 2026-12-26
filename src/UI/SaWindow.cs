@@ -675,9 +675,9 @@ namespace SituationalAwareness.UI
 			}
 
 			if (visible && lastMode == SaMode.Orbit && SaReadoutProvider.TryBuildOrbitTimerFast(FlightGlobals.ActiveVessel,
-				out double fastTimeToNext, out bool fastIsEclipse, out bool fastIsSoiChange, out double fastPeriod, out bool fastBodyIsStar))
+				out double fastTimeToNext, out bool fastIsEclipse, out bool fastIsSoiChange, out bool fastNoEclipse, out double fastPeriod, out bool fastBodyIsStar))
 			{
-				string countdown = "T−" + FormatDurationYDHMS(fastTimeToNext, shrinkWhenWide: true);
+				string countdown = FormatOrbitClockMain(fastNoEclipse, fastTimeToNext);
 				if (SaPersist.Collapsed)
 				{
 					if (stripHot != null) stripHot.text = countdown;
@@ -685,7 +685,7 @@ namespace SituationalAwareness.UI
 				else
 				{
 					SetLabel("clockMain", countdown, SaUi.Amber);
-					SetLabel("clockSub", FormatOrbitClockSub(fastBodyIsStar, fastIsSoiChange, fastIsEclipse, fastPeriod), SaUi.TextDim);
+					SetLabel("clockSub", FormatOrbitClockSub(fastBodyIsStar, fastIsSoiChange, fastNoEclipse, fastIsEclipse, fastPeriod), SaUi.TextDim);
 				}
 			}
 
@@ -998,10 +998,10 @@ namespace SituationalAwareness.UI
 					tickLeft = "00"; tickMid = (nHours / 2).ToString("00", CultureInfo.InvariantCulture); tickRight = nHours.ToString("00", CultureInfo.InvariantCulture);
 					break;
 				case SaMode.Orbit:
-					SetLabel("clockMain", "T−" + FormatDurationYDHMS(r.TimeToNextEventSec, shrinkWhenWide: true), SaUi.Amber);
-					SetLabel("clockSub", FormatOrbitClockSub(r.BodyIsStar, r.NextOrbitEventIsSoiChange, r.NextOrbitEventIsEclipse, r.OrbitPeriodSec), SaUi.TextDim);
+					SetLabel("clockMain", FormatOrbitClockMain(r.OrbitHasNoEclipse, r.TimeToNextEventSec), SaUi.Amber);
+					SetLabel("clockSub", FormatOrbitClockSub(r.BodyIsStar, r.NextOrbitEventIsSoiChange, r.OrbitHasNoEclipse, r.NextOrbitEventIsEclipse, r.OrbitPeriodSec), SaUi.TextDim);
 					phaseText = Loc(PhaseKeyOrbit(r.PhaseOrbit));
-					subText = Loc("#LOC_SA_val_orbitLit") + " " + FormatLitFraction(r.OrbitLitFraction01, r.BodyIsStar);
+					subText = r.OrbitIsClosed ? Loc("#LOC_SA_val_orbitLit") + " " + FormatLitFraction(r.OrbitLitFraction01) : "";
 					tickLeft = Loc("#LOC_SA_val_eclipse"); tickMid = ""; tickRight = Loc("#LOC_SA_val_light");
 					break;
 				default:
@@ -1192,21 +1192,32 @@ namespace SituationalAwareness.UI
 			return s == autoLocKey ? Loc(fallbackLocKey) : s;
 		}
 
+		/// <summary>Orbit mode's big clock, shared by the same callers as
+		/// FormatOrbitClockSub: the countdown, or the plain fact that there is
+		/// nothing to count down to.</summary>
+		private static string FormatOrbitClockMain(bool noEclipse, double timeToNextEventSec)
+		{
+			return noEclipse
+				? Loc("#LOC_SA_val_noEclipse")
+				: "T−" + FormatDurationYDHMS(timeToNextEventSec, shrinkWhenWide: true);
+		}
+
 		/// <summary>
 		/// Orbit mode's clock-sub text, shared by the throttled BuildClockAndPhase
 		/// and the unthrottled orbit-timer refresh so neither can disagree on
 		/// formatting. Priority: an imminent SoI change is the most time-critical
 		/// fact and wins even over BodyIsStar; star-centric comes next, there
-		/// being no eclipse geometry around the light source; otherwise the
-		/// ordinary eclipse/light countdown.
+		/// being no eclipse geometry around the light source; with no eclipse on
+		/// this orbit the line stays blank, the big clock having said it already;
+		/// otherwise the ordinary eclipse/light countdown.
 		/// </summary>
-		private static string FormatOrbitClockSub(bool bodyIsStar, bool nextEventIsSoiChange, bool nextEventIsEclipse, double orbitPeriodSec)
+		private static string FormatOrbitClockSub(bool bodyIsStar, bool nextEventIsSoiChange, bool noEclipse, bool nextEventIsEclipse, double orbitPeriodSec)
 		{
 			string nextLine = nextEventIsSoiChange
 				? Loc("#LOC_SA_val_soiChange")
 				: bodyIsStar
 					? Loc("#LOC_SA_val_starCentric")
-					: Loc("#LOC_SA_val_next") + " " + (nextEventIsEclipse ? Loc("#LOC_SA_val_eclipse") : Loc("#LOC_SA_val_light"));
+					: noEclipse ? "" : Loc("#LOC_SA_val_next") + " " + (nextEventIsEclipse ? Loc("#LOC_SA_val_eclipse") : Loc("#LOC_SA_val_light"));
 			return nextLine + "\n<color=#" + SaUi.CyanHex + ">" + Loc("#LOC_SA_val_period") + " " + FormatDurationYDHMS(orbitPeriodSec) + "</color>";
 		}
 
@@ -1214,12 +1225,12 @@ namespace SituationalAwareness.UI
 		/// Orbit lit-fraction display. On a high orbit the shadow cone subtends so
 		/// small an angle that the percentage rounds to 100 while a real eclipse
 		/// still exists and can last hours: correct, but misleading. Such a value
-		/// shows ">99%" instead, while the star-orbiting case, genuinely and
-		/// exactly full, keeps a plain "100%".
+		/// shows ">99%" instead, while an orbit with no eclipse at all, exactly
+		/// full, keeps a plain "100%".
 		/// </summary>
-		private static string FormatLitFraction(double litFraction01, bool bodyIsStar)
+		private static string FormatLitFraction(double litFraction01)
 		{
-			bool nearFullNotExact = !bodyIsStar && litFraction01 < 1.0 && litFraction01 >= 0.995;
+			bool nearFullNotExact = litFraction01 < 1.0 && litFraction01 >= 0.995;
 			return nearFullNotExact ? Loc("#LOC_SA_val_orbitLitNearFull") : F(litFraction01 * 100.0, "0") + "%";
 		}
 
@@ -1312,7 +1323,7 @@ namespace SituationalAwareness.UI
 					stripTail.text = (r.NextEventIsSunrise ? "↑" : "↓") + " " + FormatDurationYDHMS(r.TimeToNextEventSec);
 					break;
 				case SaMode.Orbit:
-					stripHot.text = "T−" + FormatDurationYDHMS(r.TimeToNextEventSec, shrinkWhenWide: true);
+					stripHot.text = FormatOrbitClockMain(r.OrbitHasNoEclipse, r.TimeToNextEventSec);
 					stripHot.color = SaUi.Amber;
 					// Both words always shown in a fixed order, the current phase
 					// bright and the other dim, rather than swapping which single
@@ -1325,7 +1336,7 @@ namespace SituationalAwareness.UI
 						string dimHex = eclipseActive ? SaUi.TextDimHex : SaUi.TextHex;
 						stripPhase.text = "<color=#" + activeHex + ">" + eclipseWord + "</color> <color=#" + dimHex + ">" + sunlitWord + "</color>";
 					}
-					stripTail.text = Loc("#LOC_SA_val_lightLower") + " " + FormatLitFraction(r.OrbitLitFraction01, r.BodyIsStar);
+					stripTail.text = r.OrbitIsClosed ? Loc("#LOC_SA_val_lightLower") + " " + FormatLitFraction(r.OrbitLitFraction01) : "";
 					break;
 				default:
 					stripHot.text = Loc("#LOC_SA_val_tidalLock");

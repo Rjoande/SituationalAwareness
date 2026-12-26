@@ -112,6 +112,85 @@ namespace SituationalAwareness.UI
 		}
 	}
 
+	/// <summary>
+	/// Closed ring of separate arc segments, one colour each, with one of them
+	/// optionally drawn larger as a pointer. Segment 0 is centred at the bottom
+	/// and they run counterclockwise. Nothing overlaps, so no colour can show
+	/// through another's joints.
+	/// </summary>
+	internal class SaVectorSegments : MaskableGraphic
+	{
+		private const float FilledShare = 0.72f;
+		private const float PointerScale = 1.35f;
+		private const int StepsPerSegment = 3;
+
+		private Color32[] colors = new Color32[0];
+		private float radius;
+		private float thickness;
+		private int pointer = -1;
+
+		public int Count => colors.Length;
+
+		public void Setup(int count, float ringRadius, float ringThickness)
+		{
+			colors = new Color32[count];
+			radius = ringRadius;
+			thickness = ringThickness;
+			SetVerticesDirty();
+		}
+
+		public void SetSegment(int index, Color32 segmentColor)
+		{
+			Color32 old = colors[index];
+			if (old.r == segmentColor.r && old.g == segmentColor.g && old.b == segmentColor.b && old.a == segmentColor.a) return;
+			colors[index] = segmentColor;
+			SetVerticesDirty();
+		}
+
+		/// <summary>Segment drawn larger; -1 for none.</summary>
+		public void SetPointer(int index)
+		{
+			if (pointer == index) return;
+			pointer = index;
+			SetVerticesDirty();
+		}
+
+		protected override void OnPopulateMesh(VertexHelper vh)
+		{
+			vh.Clear();
+			for (int i = 0; i < colors.Length; i++)
+			{
+				AddArc(vh, i, i == pointer ? PointerScale : 1f);
+			}
+		}
+
+		private void AddArc(VertexHelper vh, int index, float scale)
+		{
+			float pitch = Mathf.PI * 2f / colors.Length;
+			float center = -Mathf.PI * 0.5f + index * pitch;
+			float half = 0.5f * pitch * FilledShare * scale;
+			float inner = radius - 0.5f * thickness * scale;
+			float outer = radius + 0.5f * thickness * scale;
+
+			int idx = vh.currentVertCount;
+			UIVertex v = UIVertex.simpleVert;
+			v.color = colors[index];
+			for (int i = 0; i <= StepsPerSegment; i++)
+			{
+				float ang = center - half + 2f * half * i / StepsPerSegment;
+				Vector2 dir = new Vector2(Mathf.Cos(ang), Mathf.Sin(ang));
+				v.position = dir * inner;
+				vh.AddVert(v);
+				v.position = dir * outer;
+				vh.AddVert(v);
+				if (i == 0) continue;
+				int k = idx + 2 * i;
+				vh.AddTriangle(k - 2, k - 1, k + 1);
+				vh.AddTriangle(k - 2, k + 1, k);
+			}
+		}
+	}
+
 	/// <summary>Filled circle marker (sun/vessel dot) as a triangle fan, same no-asset approach as SaVectorLine.</summary>
 	internal class SaVectorDot : MaskableGraphic
 	{
