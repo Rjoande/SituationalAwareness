@@ -19,7 +19,7 @@ on:
       - ROADMAP.md
       - CHANGELOG.md
       - .github/workflows/sync-roadmap.yml   # first push: aligns the copies at once
-  workflow_dispatch:
+  workflow_dispatch:   # manual run: available only once this file is on the default branch
 
 permissions:
   contents: write
@@ -36,7 +36,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Check out the default branch
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7   # Node.js 24 (v4 ran on the deprecated Node.js 20)
         with:
           ref: ${{ github.event.repository.default_branch }}
 
