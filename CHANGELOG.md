@@ -1,5 +1,20 @@
 # Changelog
 
+## [Unreleased]
+
+### Added
+
+- Orbit dial: periapsis and apoapsis ticks on eccentric orbits.
+
+### Changed
+
+- Orbit dial: the ring is now a clock of the orbit (one turn = one period) made of amber (light) and blue (shadow) segments, so it always matches "orbit lit"; a white segment marks the current position.
+
+### Fixed
+
+- Orbit: on eccentric orbits the eclipse countdown runs at the right pace, the shadow band no longer changes size along the orbit and "orbit lit" is the real share of time in light.
+- Orbit: orbits that never enter the shadow read "NO ECLIPSE" instead of announcing an eclipse; on an escape trajectory the meaningless "orbit lit" value is hidden.
+
 ## v0.2.6
 
 ### Added
