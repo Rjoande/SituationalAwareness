@@ -9,11 +9,13 @@
 ### Changed
 
 - Orbit dial: the ring is now a clock of the orbit (one turn = one period) made of amber (light) and blue (shadow) segments, so it always matches "orbit lit"; a white segment marks the current position.
+- Orbit: on an escape trajectory the timer counts down to whichever comes first: eclipse, return to light or SoI change.
+- New toolbar icon and new geyser weather icon.
 
 ### Fixed
 
 - Orbit: on eccentric orbits the eclipse countdown runs at the right pace, the shadow band no longer changes size along the orbit and "orbit lit" is the real share of time in light.
-- Orbit: orbits that never enter the shadow read "NO ECLIPSE" instead of announcing an eclipse; on an escape trajectory the meaningless "orbit lit" value is hidden.
+- Orbit: with nothing to count down to (no eclipse on this orbit, or orbiting the star) the timer is a dim "T−" instead of "T−infinite" or a false eclipse; escape trajectories no longer show a meaningless period and "orbit lit".
 
 ## v0.2.6
 
