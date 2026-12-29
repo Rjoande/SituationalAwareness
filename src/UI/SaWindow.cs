@@ -675,17 +675,22 @@ namespace SituationalAwareness.UI
 			}
 
 			if (visible && lastMode == SaMode.Orbit && SaReadoutProvider.TryBuildOrbitTimerFast(FlightGlobals.ActiveVessel,
-				out double fastTimeToNext, out bool fastIsEclipse, out bool fastIsSoiChange, out bool fastNoEclipse, out double fastPeriod, out bool fastBodyIsStar))
+				out double fastTimeToNext, out bool fastIsEclipse, out bool fastIsSoiChange, out bool fastNoEvent, out double fastPeriod, out bool fastBodyIsStar))
 			{
-				string countdown = FormatOrbitClockMain(fastNoEclipse, fastTimeToNext);
+				string countdown = FormatOrbitClockMain(fastNoEvent, fastTimeToNext);
+				Color countdownColor = OrbitClockColor(fastNoEvent);
 				if (SaPersist.Collapsed)
 				{
-					if (stripHot != null) stripHot.text = countdown;
+					if (stripHot != null)
+					{
+						stripHot.text = countdown;
+						stripHot.color = countdownColor;
+					}
 				}
 				else
 				{
-					SetLabel("clockMain", countdown, SaUi.Amber);
-					SetLabel("clockSub", FormatOrbitClockSub(fastBodyIsStar, fastIsSoiChange, fastNoEclipse, fastIsEclipse, fastPeriod), SaUi.TextDim);
+					SetLabel("clockMain", countdown, countdownColor);
+					SetLabel("clockSub", FormatOrbitClockSub(fastBodyIsStar, fastIsSoiChange, fastNoEvent, fastIsEclipse, fastPeriod), SaUi.TextDim);
 				}
 			}
 
@@ -998,8 +1003,8 @@ namespace SituationalAwareness.UI
 					tickLeft = "00"; tickMid = (nHours / 2).ToString("00", CultureInfo.InvariantCulture); tickRight = nHours.ToString("00", CultureInfo.InvariantCulture);
 					break;
 				case SaMode.Orbit:
-					SetLabel("clockMain", FormatOrbitClockMain(r.OrbitHasNoEclipse, r.TimeToNextEventSec), SaUi.Amber);
-					SetLabel("clockSub", FormatOrbitClockSub(r.BodyIsStar, r.NextOrbitEventIsSoiChange, r.OrbitHasNoEclipse, r.NextOrbitEventIsEclipse, r.OrbitPeriodSec), SaUi.TextDim);
+					SetLabel("clockMain", FormatOrbitClockMain(r.OrbitHasNoEvent, r.TimeToNextEventSec), OrbitClockColor(r.OrbitHasNoEvent));
+					SetLabel("clockSub", FormatOrbitClockSub(r.BodyIsStar, r.NextOrbitEventIsSoiChange, r.OrbitHasNoEvent, r.NextOrbitEventIsEclipse, r.OrbitPeriodSec), SaUi.TextDim);
 					phaseText = Loc(PhaseKeyOrbit(r.PhaseOrbit));
 					subText = r.OrbitIsClosed ? Loc("#LOC_SA_val_orbitLit") + " " + FormatLitFraction(r.OrbitLitFraction01) : "";
 					tickLeft = Loc("#LOC_SA_val_eclipse"); tickMid = ""; tickRight = Loc("#LOC_SA_val_light");
@@ -1193,31 +1198,36 @@ namespace SituationalAwareness.UI
 		}
 
 		/// <summary>Orbit mode's big clock, shared by the same callers as
-		/// FormatOrbitClockSub: the countdown, or the plain fact that there is
-		/// nothing to count down to.</summary>
-		private static string FormatOrbitClockMain(bool noEclipse, double timeToNextEventSec)
+		/// FormatOrbitClockSub: the countdown, or a bare and dimmed "T−" when there
+		/// is nothing to count down to. The small line next to it says why.</summary>
+		private static string FormatOrbitClockMain(bool noEvent, double timeToNextEventSec)
 		{
-			return noEclipse
-				? Loc("#LOC_SA_val_noEclipse")
+			return noEvent
+				? "T−"
 				: "T−" + FormatDurationYDHMS(timeToNextEventSec, shrinkWhenWide: true);
+		}
+
+		private static Color OrbitClockColor(bool noEvent)
+		{
+			return noEvent ? SaUi.TextDim : SaUi.Amber;
 		}
 
 		/// <summary>
 		/// Orbit mode's clock-sub text, shared by the throttled BuildClockAndPhase
 		/// and the unthrottled orbit-timer refresh so neither can disagree on
-		/// formatting. Priority: an imminent SoI change is the most time-critical
-		/// fact and wins even over BodyIsStar; star-centric comes next, there
-		/// being no eclipse geometry around the light source; with no eclipse on
-		/// this orbit the line stays blank, the big clock having said it already;
-		/// otherwise the ordinary eclipse/light countdown.
+		/// formatting. It names the event the big clock counts down to, or the
+		/// reason there is none: star-centric around the light source, no eclipse
+		/// anywhere else. An SoI change wins over BodyIsStar: a secondary star has
+		/// an SoI to leave. The period line is left out when there is no period.
 		/// </summary>
-		private static string FormatOrbitClockSub(bool bodyIsStar, bool nextEventIsSoiChange, bool noEclipse, bool nextEventIsEclipse, double orbitPeriodSec)
+		private static string FormatOrbitClockSub(bool bodyIsStar, bool nextEventIsSoiChange, bool noEvent, bool nextEventIsEclipse, double orbitPeriodSec)
 		{
 			string nextLine = nextEventIsSoiChange
 				? Loc("#LOC_SA_val_soiChange")
 				: bodyIsStar
 					? Loc("#LOC_SA_val_starCentric")
-					: noEclipse ? "" : Loc("#LOC_SA_val_next") + " " + (nextEventIsEclipse ? Loc("#LOC_SA_val_eclipse") : Loc("#LOC_SA_val_light"));
+					: noEvent ? Loc("#LOC_SA_val_noEclipse") : Loc("#LOC_SA_val_next") + " " + (nextEventIsEclipse ? Loc("#LOC_SA_val_eclipse") : Loc("#LOC_SA_val_light"));
+			if (double.IsNaN(orbitPeriodSec) || double.IsInfinity(orbitPeriodSec)) return nextLine;
 			return nextLine + "\n<color=#" + SaUi.CyanHex + ">" + Loc("#LOC_SA_val_period") + " " + FormatDurationYDHMS(orbitPeriodSec) + "</color>";
 		}
 
@@ -1323,8 +1333,8 @@ namespace SituationalAwareness.UI
 					stripTail.text = (r.NextEventIsSunrise ? "↑" : "↓") + " " + FormatDurationYDHMS(r.TimeToNextEventSec);
 					break;
 				case SaMode.Orbit:
-					stripHot.text = FormatOrbitClockMain(r.OrbitHasNoEclipse, r.TimeToNextEventSec);
-					stripHot.color = SaUi.Amber;
+					stripHot.text = FormatOrbitClockMain(r.OrbitHasNoEvent, r.TimeToNextEventSec);
+					stripHot.color = OrbitClockColor(r.OrbitHasNoEvent);
 					// Both words always shown in a fixed order, the current phase
 					// bright and the other dim, rather than swapping which single
 					// word appears.

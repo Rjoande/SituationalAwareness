@@ -259,36 +259,43 @@ namespace SituationalAwareness.Core
 			r.OrbitClockPeriapsisRad = shadow.ClockPeriapsisRad;
 
 			ComputeOrbitTimer(vessel, body, shadow, out r.TimeToNextEventSec, out r.NextOrbitEventIsEclipse,
-				out r.NextOrbitEventIsSoiChange, out r.OrbitHasNoEclipse, out r.OrbitPeriodSec);
+				out r.NextOrbitEventIsSoiChange, out r.OrbitHasNoEvent, out r.OrbitPeriodSec);
 			// An elliptical patch that leaves the SoI never completes its turn either.
-			r.OrbitIsClosed = shadow.Closed && !r.NextOrbitEventIsSoiChange;
+			r.OrbitIsClosed = shadow.Closed && !LeavesSoi(vessel);
 			r.OrbitShowApsides = r.OrbitIsClosed && shadow.Eccentricity >= OrbitIllumination.MinEccentricityForApsides;
 		}
 
 		/// <summary>
 		/// Shared by BuildOrbit and the unthrottled TryBuildOrbitTimerFast, so the
-		/// two paths cannot disagree. patchEndTransition == ESCAPE triggers the
-		/// override described on SaReadout.NextOrbitEventIsSoiChange.
+		/// two paths cannot disagree. The next event is whichever comes first
+		/// among entering the shadow, leaving it and leaving the SoI.
 		/// </summary>
 		private static void ComputeOrbitTimer(Vessel vessel, CelestialBody body, OrbitShadow shadow,
 			out double timeToNextEventSec, out bool nextEventIsEclipse, out bool nextEventIsSoiChange,
-			out bool noEclipse, out double orbitPeriodSec)
+			out bool noEvent, out double orbitPeriodSec)
 		{
-			noEclipse = false;
-			if (vessel.orbit.patchEndTransition == Orbit.PatchTransitionType.ESCAPE)
-			{
-				nextEventIsSoiChange = true;
-				nextEventIsEclipse = false;
-				timeToNextEventSec = Math.Max(0.0, vessel.orbit.EndUT - Planetarium.GetUniversalTime());
-				orbitPeriodSec = double.PositiveInfinity;
-				return;
-			}
-
-			nextEventIsSoiChange = false;
-			noEclipse = shadow.Closed && !shadow.HasEclipse && !body.isStar;
 			timeToNextEventSec = shadow.TimeToTransitionSec;
 			nextEventIsEclipse = !shadow.InShadow;
-			orbitPeriodSec = vessel.orbit.period;
+			nextEventIsSoiChange = false;
+			orbitPeriodSec = shadow.Closed ? vessel.orbit.period : double.PositiveInfinity;
+
+			if (LeavesSoi(vessel))
+			{
+				orbitPeriodSec = double.PositiveInfinity;
+				double timeToExitSec = Math.Max(0.0, vessel.orbit.EndUT - Planetarium.GetUniversalTime());
+				if (timeToExitSec <= timeToNextEventSec)
+				{
+					timeToNextEventSec = timeToExitSec;
+					nextEventIsSoiChange = true;
+					nextEventIsEclipse = false;
+				}
+			}
+			noEvent = double.IsInfinity(timeToNextEventSec);
+		}
+
+		private static bool LeavesSoi(Vessel vessel)
+		{
+			return vessel.orbit.patchEndTransition == Orbit.PatchTransitionType.ESCAPE;
 		}
 
 		/// <summary>
@@ -299,12 +306,12 @@ namespace SituationalAwareness.Core
 		/// Returns false only when there is no valid orbit context.
 		/// </summary>
 		public static bool TryBuildOrbitTimerFast(Vessel vessel, out double timeToNextEventSec,
-			out bool nextEventIsEclipse, out bool nextEventIsSoiChange, out bool noEclipse, out double orbitPeriodSec, out bool bodyIsStar)
+			out bool nextEventIsEclipse, out bool nextEventIsSoiChange, out bool noEvent, out double orbitPeriodSec, out bool bodyIsStar)
 		{
 			timeToNextEventSec = 0.0;
 			nextEventIsEclipse = false;
 			nextEventIsSoiChange = false;
-			noEclipse = false;
+			noEvent = false;
 			orbitPeriodSec = 0.0;
 			bodyIsStar = false;
 			if (vessel == null || vessel.mainBody == null) return false;
@@ -317,7 +324,7 @@ namespace SituationalAwareness.Core
 				: (Planetarium.fetch != null ? Planetarium.fetch.Sun : FlightGlobals.Bodies[0]);
 
 			ComputeOrbitTimer(vessel, body, OrbitIllumination.Solve(vessel, body, star),
-				out timeToNextEventSec, out nextEventIsEclipse, out nextEventIsSoiChange, out noEclipse, out orbitPeriodSec);
+				out timeToNextEventSec, out nextEventIsEclipse, out nextEventIsSoiChange, out noEvent, out orbitPeriodSec);
 			return true;
 		}
 

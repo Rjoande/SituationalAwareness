@@ -84,15 +84,13 @@ namespace SituationalAwareness.Core
 		// when OrbitIsClosed is false.
 		public double OrbitLitFraction01;
 		public bool NextOrbitEventIsEclipse;
-		// The orbit never crosses the shadow (a high sun angle on the orbit
-		// plane): there is no event to count down to. False around a star, which
-		// has its own label.
-		public bool OrbitHasNoEclipse;
-		// Escape trajectory: the eclipse-transition math is meaningless there, as
-		// the vessel leaves this SoI before any predicted crossing. When true,
-		// TimeToNextEventSec counts down to the SoI change instead (vessel.orbit
-		// .EndUT, the solver's live prediction for the current patch) and
-		// OrbitPeriodSec is forced to infinity, a period that never completes.
+		// Nothing to count down to: the orbit never crosses the shadow (a high sun
+		// angle on the orbit plane, or an orbit around the star itself) and does
+		// not leave this SoI either.
+		public bool OrbitHasNoEvent;
+		// Escape trajectory whose exit from this SoI comes before any shadow
+		// crossing: TimeToNextEventSec counts down to it (vessel.orbit.EndUT, the
+		// solver's live prediction for the current patch).
 		public bool NextOrbitEventIsSoiChange;
 		// False on an escape trajectory: no period, so the ring has no turn to
 		// show and only tells light from shadow.
@@ -104,7 +102,7 @@ namespace SituationalAwareness.Core
 		public double OrbitClockPeriapsisRad;
 		public bool OrbitShowApsides;
 		// Orbital period (design doc §5.1), shown next to the countdown clock;
-		// overridden on an escape trajectory, see NextOrbitEventIsSoiChange.
+		// infinite, and hidden, on an escape trajectory.
 		public double OrbitPeriodSec;
 		public double TerminatorDistanceKm;
 		public double TerminatorDistanceDeg;

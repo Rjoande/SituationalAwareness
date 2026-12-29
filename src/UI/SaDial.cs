@@ -138,7 +138,7 @@ namespace SituationalAwareness.UI
 
 		private const float StripSurfaceRadius = 11f;
 		private const float StripSurfaceCenterY = -6f;
-		private const float StripOrbitRadius = 10f;
+		private const float StripOrbitRadius = 8.5f;
 		private const int StripOrbitSegments = 16;
 
 		public static StripHandle BuildStripIcon(Transform parent)

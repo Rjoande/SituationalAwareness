@@ -11,12 +11,14 @@ namespace SituationalAwareness.Core
 	/// </summary>
 	internal struct OrbitShadow
 	{
-		/// <summary>False on an escape or degenerate trajectory: no period, so no
-		/// lit fraction and no clock angles.</summary>
+		/// <summary>False on a hyperbolic or degenerate trajectory: no period, so
+		/// no lit fraction and no clock angles. Phase and countdown still hold.</summary>
 		public bool Closed;
 		public bool InShadow;
-		/// <summary>The orbit crosses the shadow at some point of its period.</summary>
+		/// <summary>The orbit crosses the shadow at some point of its period or,
+		/// on a hyperbola, now or later: a crossing left behind never returns.</summary>
 		public bool HasEclipse;
+		/// <summary>Infinite when no crossing lies ahead.</summary>
 		public double TimeToTransitionSec;
 		/// <summary>Share of the PERIOD spent in light.</summary>
 		public double LitFraction01;
@@ -59,6 +61,14 @@ namespace SituationalAwareness.Core
 			public double MeanAnomaly(double theta)
 			{
 				double half = 0.5 * (theta - PeriapsisRad);
+				if (Ecc > 1.0)
+				{
+					// Hyperbolic: F from tanh(F/2). Only for angles inside the
+					// asymptotes, which every point of the trajectory is.
+					double t = Math.Sqrt((Ecc - 1.0) / (Ecc + 1.0)) * Math.Tan(half);
+					double f = Math.Log((1.0 + t) / (1.0 - t));
+					return Ecc * Math.Sinh(f) - f;
+				}
 				double e = 2.0 * Math.Atan2(Math.Sqrt(1.0 - Ecc) * Math.Sin(half), Math.Sqrt(1.0 + Ecc) * Math.Cos(half));
 				return e - Ecc * Math.Sin(e);
 			}
@@ -101,6 +111,11 @@ namespace SituationalAwareness.Core
 			s.InShadow = !aroundStar && Math.Abs(now) < HalfPi && o.Depth(now) > 0.0;
 
 			double invA = 2.0 / rMag - v.sqrMagnitude / mu;
+			if (invA < 0.0 && o.Ecc > 1.0)
+			{
+				if (!aroundStar) SolveHyperbolic(ref s, o, now, Math.Sqrt(-mu * invA * invA * invA));
+				return s;
+			}
 			if (invA <= 0.0 || o.Ecc >= 1.0) return s;
 			s.Closed = true;
 
@@ -133,6 +148,21 @@ namespace SituationalAwareness.Core
 			s.ClockNowRad = WrapToPi(meanNow - middle);
 			s.ClockPeriapsisRad = WrapToPi(-middle);
 			return s;
+		}
+
+		/// <summary>Countdown on a hyperbola: the anomaly only grows, so nothing
+		/// wraps and an entry already behind is no event.</summary>
+		private static void SolveHyperbolic(ref OrbitShadow s, Shape o, double now, double meanMotion)
+		{
+			double seed = s.InShadow ? now : DeepestPoint(o);
+			if (!s.InShadow && o.Depth(seed) <= 0.0) return;
+
+			double edge = Edge(o, seed, s.InShadow ? 1.0 : -1.0);
+			double ahead = o.MeanAnomaly(edge) - o.MeanAnomaly(now);
+			if (!s.InShadow && ahead <= 0.0) return;
+
+			s.HasEclipse = true;
+			s.TimeToTransitionSec = Math.Max(0.0, ahead) / meanMotion;
 		}
 
 		/// <summary>
