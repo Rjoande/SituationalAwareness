@@ -1,21 +1,28 @@
 # Changelog
 
-## [Unreleased]
+## v0.2.7
 
 ### Added
 
 - Orbit dial: periapsis and apoapsis ticks on eccentric orbits.
+- Optional setting (off by default): the lit part of the dial and of the bottom bar takes the color of the local star, such as red around a red dwarf.
 
 ### Changed
 
 - Orbit dial: the ring is now a clock of the orbit (one turn = one period) made of amber (light) and blue (shadow) segments, so it always matches "orbit lit"; a white segment marks the current position.
-- Orbit: on an escape trajectory the timer counts down to whichever comes first: eclipse, return to light or SoI change.
+- Orbit: on an escape trajectory the timer counts down to whichever comes first (eclipse, return to light or SoI change) and the bottom bar is hidden.
+- Surface day arc and bottom progress bar drawn in segments like the orbit ring, with a white position marker on the bar; a new setting (on by default) switches them back to continuous lines.
 - New toolbar icon and new geyser weather icon.
 
 ### Fixed
 
-- Orbit: on eccentric orbits the eclipse countdown runs at the right pace, the shadow band no longer changes size along the orbit and "orbit lit" is the real share of time in light.
+- Orbit: on eccentric orbits the eclipse countdown runs at the right pace, the shadow band no longer changes size along the orbit and "orbit lit" is the real share of time in light (thanks KerbalOnKerbin).
 - Orbit: with nothing to count down to (no eclipse on this orbit, or orbiting the star) the timer is a dim "T−" instead of "T−infinite" or a false eclipse; escape trajectories no longer show a meaningless period and "orbit lit".
+- Near the poles the phase reads "POLAR TWILIGHT" instead of "MIDNIGHT SUN" while the sun is below the horizon.
+
+### For modders
+
+- New `SA_STAR_COLOR` config node (`name`, `color`) sets the color the panel uses for a star.
 
 ## v0.2.6
 
