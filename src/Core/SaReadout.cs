@@ -138,6 +138,10 @@ namespace SituationalAwareness.Core
 		// (whose orbitColor stays at its grey default). Already stored at half the
 		// configured icon brightness, so the UI applies it without attenuation.
 		public Color BodyMapColorRaw;
+		// Colour of the local star for the lit part of dial and bar. False when
+		// the option is off or the star is best shown by the panel's own amber.
+		public bool HasStarTint;
+		public Color StarTint;
 
 		// CommNet
 		public SaSignalLevel SignalLevel;

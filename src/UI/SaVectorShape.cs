@@ -113,29 +113,23 @@ namespace SituationalAwareness.UI
 	}
 
 	/// <summary>
-	/// Closed ring of separate arc segments, one colour each, with one of them
-	/// optionally drawn larger as a pointer. Segment 0 is centred at the bottom
-	/// and they run counterclockwise. Nothing overlaps, so no colour can show
-	/// through another's joints.
+	/// Row of separate segments, one colour each, with one of them optionally
+	/// drawn larger as a pointer. Nothing overlaps, so no colour can show
+	/// through another's joints. Subclasses only place the segments.
 	/// </summary>
-	internal class SaVectorSegments : MaskableGraphic
+	internal abstract class SaSegmentGraphic : MaskableGraphic
 	{
-		private const float FilledShare = 0.72f;
-		private const float PointerScale = 1.35f;
-		private const int StepsPerSegment = 3;
+		protected const float DefaultFilledShare = 0.72f;
+		protected const float PointerScale = 1.35f;
 
 		private Color32[] colors = new Color32[0];
-		private float radius;
-		private float thickness;
 		private int pointer = -1;
 
 		public int Count => colors.Length;
 
-		public void Setup(int count, float ringRadius, float ringThickness)
+		protected void SetCount(int count)
 		{
 			colors = new Color32[count];
-			radius = ringRadius;
-			thickness = ringThickness;
 			SetVerticesDirty();
 		}
 
@@ -160,34 +154,113 @@ namespace SituationalAwareness.UI
 			vh.Clear();
 			for (int i = 0; i < colors.Length; i++)
 			{
-				AddArc(vh, i, i == pointer ? PointerScale : 1f);
+				AddSegment(vh, i, i == pointer, colors[i]);
 			}
 		}
 
-		private void AddArc(VertexHelper vh, int index, float scale)
+		protected abstract void AddSegment(VertexHelper vh, int index, bool isPointer, Color32 segmentColor);
+	}
+
+	/// <summary>Segments along a circle: a closed ring whose segment 0 is centred
+	/// at the bottom, running counterclockwise, or an open arc between two angles.</summary>
+	internal class SaVectorSegments : SaSegmentGraphic
+	{
+		private const int StepsPerSegment = 3;
+
+		private Vector2 center;
+		private float radius;
+		private float thickness;
+		private float filledShare = DefaultFilledShare;
+		private float firstRad;
+		// Signed: negative runs clockwise.
+		private float pitchRad;
+
+		/// <summary><paramref name="ringFilledShare"/>: how much of its step a
+		/// segment fills, the rest being the gap to the next one.</summary>
+		public void SetupRing(int count, float ringRadius, float ringThickness, float ringFilledShare = DefaultFilledShare)
 		{
-			float pitch = Mathf.PI * 2f / colors.Length;
-			float center = -Mathf.PI * 0.5f + index * pitch;
-			float half = 0.5f * pitch * FilledShare * scale;
+			filledShare = ringFilledShare;
+			Setup(count, Vector2.zero, ringRadius, ringThickness, -Mathf.PI * 0.5f, Mathf.PI * 2f / count);
+		}
+
+		/// <summary>The arc's ends fall on segment boundaries, not on centres.</summary>
+		public void SetupArc(int count, Vector2 arcCenter, float arcRadius, float arcThickness, float fromDeg, float toDeg)
+		{
+			float pitch = (toDeg - fromDeg) * Mathf.Deg2Rad / count;
+			Setup(count, arcCenter, arcRadius, arcThickness, fromDeg * Mathf.Deg2Rad + 0.5f * pitch, pitch);
+		}
+
+		private void Setup(int count, Vector2 newCenter, float newRadius, float newThickness, float first, float pitch)
+		{
+			center = newCenter;
+			radius = newRadius;
+			thickness = newThickness;
+			firstRad = first;
+			pitchRad = pitch;
+			SetCount(count);
+		}
+
+		protected override void AddSegment(VertexHelper vh, int index, bool isPointer, Color32 segmentColor)
+		{
+			float scale = isPointer ? PointerScale : 1f;
+			float middle = firstRad + index * pitchRad;
+			float half = 0.5f * Mathf.Abs(pitchRad) * filledShare * scale;
 			float inner = radius - 0.5f * thickness * scale;
 			float outer = radius + 0.5f * thickness * scale;
 
 			int idx = vh.currentVertCount;
 			UIVertex v = UIVertex.simpleVert;
-			v.color = colors[index];
+			v.color = segmentColor;
 			for (int i = 0; i <= StepsPerSegment; i++)
 			{
-				float ang = center - half + 2f * half * i / StepsPerSegment;
+				float ang = middle - half + 2f * half * i / StepsPerSegment;
 				Vector2 dir = new Vector2(Mathf.Cos(ang), Mathf.Sin(ang));
-				v.position = dir * inner;
+				v.position = center + dir * inner;
 				vh.AddVert(v);
-				v.position = dir * outer;
+				v.position = center + dir * outer;
 				vh.AddVert(v);
 				if (i == 0) continue;
 				int k = idx + 2 * i;
 				vh.AddTriangle(k - 2, k - 1, k + 1);
 				vh.AddTriangle(k - 2, k + 1, k);
 			}
+		}
+	}
+
+	/// <summary>Segments left to right across the object's own rect, so the bar
+	/// follows whatever width the layout gives it.</summary>
+	internal class SaVectorBar : SaSegmentGraphic
+	{
+		// Less than PointerScale: the pointer grows mostly in height, or it would
+		// close the gaps beside it.
+		private const float PointerWidthScale = 1.15f;
+
+		private float thickness;
+
+		public void Setup(int count, float barThickness)
+		{
+			thickness = barThickness;
+			SetCount(count);
+		}
+
+		protected override void AddSegment(VertexHelper vh, int index, bool isPointer, Color32 segmentColor)
+		{
+			Rect rect = rectTransform.rect;
+			float pitch = rect.width / Count;
+			float middle = rect.xMin + (index + 0.5f) * pitch;
+			float halfW = 0.5f * pitch * DefaultFilledShare * (isPointer ? PointerWidthScale : 1f);
+			float halfH = 0.5f * thickness * (isPointer ? PointerScale : 1f);
+			float y = rect.center.y;
+
+			int idx = vh.currentVertCount;
+			UIVertex v = UIVertex.simpleVert;
+			v.color = segmentColor;
+			v.position = new Vector2(middle - halfW, y - halfH); vh.AddVert(v);
+			v.position = new Vector2(middle - halfW, y + halfH); vh.AddVert(v);
+			v.position = new Vector2(middle + halfW, y + halfH); vh.AddVert(v);
+			v.position = new Vector2(middle + halfW, y - halfH); vh.AddVert(v);
+			vh.AddTriangle(idx, idx + 1, idx + 2);
+			vh.AddTriangle(idx, idx + 2, idx + 3);
 		}
 	}
 

@@ -55,6 +55,7 @@ namespace SituationalAwareness.Core
 				? resolvedStar
 				: (Planetarium.fetch != null ? Planetarium.fetch.Sun : FlightGlobals.Bodies[0]);
 			r.StarName = star != null ? CleanDisplayName(star.displayName) : "?";
+			r.HasStarTint = SaParams.UseStarColorForDial && StarColor.TryGet(star, out r.StarTint);
 
 			r.IsStarLocked = SaModeSelector.IsTidalLockedOnStar(body);
 			// Generic "this body does not rotate relative to what it orbits"

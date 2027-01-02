@@ -370,7 +370,7 @@ namespace SituationalAwareness.UI
 
 			BuildRows(dataCol.transform);
 			// Divider, so the timeline does not run straight into the last row.
-			SaUi.Divider(dataCol.transform);
+			dial.timelineDivider = SaUi.Divider(dataCol.transform);
 			SaDial.BuildTimeline(dial, dataCol.transform);
 		}
 
@@ -963,14 +963,13 @@ namespace SituationalAwareness.UI
 					}
 					// Near the pole: neutral colour, nothing being dangerous here.
 					// "POLAR ZONE" says why the clock cannot be trusted, and
-					// "MIDNIGHT SUN" on the phase line says what is happening —
-					// the sun still technically sets, but its elevation swing
-					// shrinks to nothing this close to the pole.
+					// the phase line says what is happening: the sun's elevation
+					// swing shrinks to a couple of degrees this close to the pole.
 					if (r.NearPole)
 					{
 						SetLabel("clockMain", Loc("#LOC_SA_val_polarZone"), SaUi.TextDim);
 						SetLabel("clockSub", Loc("#LOC_SA_val_noLocalTime"), SaUi.TextDim);
-						phaseText = Loc("#LOC_SA_val_midnightSun");
+						phaseText = Loc(PolarPhaseKey(r.SunElevationDeg));
 						subText = "";
 						tickLeft = "—"; tickMid = ""; tickRight = "—";
 						break;
@@ -1322,7 +1321,7 @@ namespace SituationalAwareness.UI
 					{
 						stripHot.text = Loc("#LOC_SA_val_polarZone");
 						stripHot.color = SaUi.TextDim;
-						stripPhase.text = Loc("#LOC_SA_val_midnightSun").ToUpperInvariant();
+						stripPhase.text = Loc(PolarPhaseKey(r.SunElevationDeg)).ToUpperInvariant();
 						stripTail.text = "";
 						break;
 					}
@@ -1897,6 +1896,13 @@ namespace SituationalAwareness.UI
 				case SaPhaseSurface.Dusk: return hasAtmosphere ? "#LOC_SA_phase_dusk" : "#LOC_SA_phase_terminatorSurface";
 				default: return "#LOC_SA_phase_night";
 			}
+		}
+
+		/// <summary>Near a pole the sun only skims the horizon: above it, it never
+		/// seems to set; below it, it is never far enough down for a real night.</summary>
+		private static string PolarPhaseKey(double sunElevationDeg)
+		{
+			return sunElevationDeg < 0.0 ? "#LOC_SA_val_polarTwilight" : "#LOC_SA_val_midnightSun";
 		}
 
 		/// <summary>Binary: "terminator" is a surface concept, and orbit has only

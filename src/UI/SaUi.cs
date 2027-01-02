@@ -39,6 +39,12 @@ namespace SituationalAwareness.UI
 		public static readonly Color OrbitShadow = FromHex("33538c");
 		public static readonly Color OrbitMarker = Color.white;
 		public static readonly Color OrbitPlanetDefault = FromHex("324254");
+		// Day arc segments the sun has not reached yet: PanelEdge, used for the
+		// continuous track, is too dark once the line is broken up.
+		public static readonly Color SegmentOff = FromHex("2a383e");
+		// Shadow side of the bottom bar, dimmed like AmberDim: the bar repeats the
+		// dial and must not draw the eye as much.
+		public static readonly Color OrbitShadowDim = FromHex("233757");
 
 		private const string PrimaryFontName = "Consolas";
 

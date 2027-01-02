@@ -25,14 +25,27 @@ namespace SituationalAwareness.UI
 		// orbit the root Sun and keeps its own colour (see SaReadout.BodyIsSun).
 		private static readonly Color StarDiscColor = new Color(1f, 0.8f, 0.2f, 1f);
 		private const int OrbitSegments = 36;
+		// 10 degrees each, like the orbit ring: half a turn, and one segment here
+		// is one segment of the bar's daylight stretch.
+		private const int SurfaceSegments = 18;
+		// Divides evenly into quarters, so sunrise and sunset fall between two
+		// segments, and matches the orbit ring.
+		private const int TimelineSegments = 36;
+		private const float SurfaceRadius = 45f;
+		private static readonly Vector2 SurfaceCenter = new Vector2(0f, -25f);
+		// Dark rim that detaches the sun from the arc under it.
+		private const float SunHaloWidth = 1.2f;
 		private static readonly List<Vector2> EmptyPoints = new List<Vector2>();
 
 		public class Handle
 		{
 			// Surface (dial area centered on svg-like 110x70, horizon at y=-25)
 			public GameObject surfaceGroup;
+			// Track and fill are the continuous form, surfaceSegments the segmented
+			// one: only one of the two is active (SaParams.SegmentedDial).
 			public SaVectorLine surfaceTrack, surfaceFill, surfaceHorizon;
-			public SaVectorDot surfaceSun;
+			public SaVectorSegments surfaceSegments;
+			public SaVectorDot surfaceSunHalo, surfaceSun;
 
 			// Orbit (ring centered at origin, radius 30)
 			public GameObject orbitGroup;
@@ -53,7 +66,13 @@ namespace SituationalAwareness.UI
 			// behaviour, SaDial only builds visuals.
 			public Transform labelsArea;
 
-			// Timeline
+			// Timeline: continuous track or segmented bar, same rule as the arc.
+			public GameObject timelineRoot;
+			// Divider above the bar, built by SaWindow: hidden together with it.
+			public GameObject timelineDivider;
+			public GameObject timelineTrack;
+			public SaVectorBar timelineBar;
+			public Image timelineDayImage;
 			public RectTransform timelineDay;
 			public RectTransform timelineCursor;
 			public Text timelineTickLeft, timelineTickMid, timelineTickRight;
@@ -81,8 +100,10 @@ namespace SituationalAwareness.UI
 			h.surfaceTrack = NewLine(h.surfaceGroup.transform, SaUi.PanelEdge, 5f, false);
 			h.surfaceHorizon = NewLine(h.surfaceGroup.transform, SaUi.PanelEdge, 1.5f, true);
 			h.surfaceFill = NewLine(h.surfaceGroup.transform, SaUi.Amber, 5f, false);
+			h.surfaceSegments = NewArc(h.surfaceGroup.transform, SurfaceSegments, SurfaceCenter, SurfaceRadius, 4f);
+			h.surfaceSunHalo = NewDot(h.surfaceGroup.transform, SaUi.Panel);
 			h.surfaceSun = NewDot(h.surfaceGroup.transform, SaUi.Amber);
-			SetPoints(h.surfaceTrack, ArcPoints(new Vector2(0f, -25f), 45f, 180f, 0f));
+			SetPoints(h.surfaceTrack, ArcPoints(SurfaceCenter, SurfaceRadius, 180f, 0f));
 
 			// --- orbit ring ---
 			h.orbitGroup = SaUi.Go("Orbit", areaRect);
@@ -92,7 +113,7 @@ namespace SituationalAwareness.UI
 			h.orbitPlanet = NewDot(h.orbitGroup.transform, SaUi.OrbitPlanetDefault);
 			h.orbitPlanet.SetPosition(Vector2.zero, 14f);
 			// Amber in light, blue in shadow, white where the vessel is now.
-			h.orbitRing = NewSegments(h.orbitGroup.transform, OrbitSegments, 30f, 4f);
+			h.orbitRing = NewRing(h.orbitGroup.transform, OrbitSegments, 30f, 4f, 0.72f);
 			h.orbitPeriapsisTick = NewLine(h.orbitGroup.transform, SaUi.TextDim, 1.5f, false);
 			h.orbitApoapsisTick = NewLine(h.orbitGroup.transform, SaUi.TextDim, 1.5f, false);
 			h.orbitPeriapsisLabel = NewApsisLabel(h.orbitGroup.transform, "#autoLOC_6003116");
@@ -126,7 +147,8 @@ namespace SituationalAwareness.UI
 		{
 			public GameObject surfaceGroup;
 			public SaVectorLine surfaceTrack;
-			public SaVectorDot surfaceSun;
+			public SaVectorSegments surfaceSegments;
+			public SaVectorDot surfaceSunHalo, surfaceSun;
 
 			public GameObject orbitGroup;
 			public SaVectorSegments orbitRing;
@@ -138,8 +160,14 @@ namespace SituationalAwareness.UI
 
 		private const float StripSurfaceRadius = 11f;
 		private const float StripSurfaceCenterY = -6f;
+		// 20 degrees each: half the extended dial's count.
+		private const int StripSurfaceSegments = 9;
 		private const float StripOrbitRadius = 8.5f;
-		private const int StripOrbitSegments = 16;
+		// 30 degrees each, thinner and more widely spaced than in the extended
+		// dial: at this size a finer ring runs together.
+		private const int StripOrbitSegments = 12;
+		private const float StripOrbitThickness = 2.5f;
+		private const float StripOrbitFilledShare = 0.6f;
 
 		public static StripHandle BuildStripIcon(Transform parent)
 		{
@@ -156,13 +184,14 @@ namespace SituationalAwareness.UI
 			CenterRect(h.surfaceGroup);
 			h.surfaceTrack = NewLine(h.surfaceGroup.transform, SaUi.PanelEdge, 3f, false);
 			SetPoints(h.surfaceTrack, ArcPoints(surfaceCenter, StripSurfaceRadius, 180f, 0f));
+			h.surfaceSegments = NewArc(h.surfaceGroup.transform, StripSurfaceSegments, surfaceCenter, StripSurfaceRadius, 3f);
+			h.surfaceSunHalo = NewDot(h.surfaceGroup.transform, SaUi.Panel);
 			h.surfaceSun = NewDot(h.surfaceGroup.transform, SaUi.Amber);
 
 			h.orbitGroup = SaUi.Go("Orbit", areaRect);
 			CenterRect(h.orbitGroup);
-			// Same ring as the extended dial, with fewer segments: at this size
-			// more of them would run together.
-			h.orbitRing = NewSegments(h.orbitGroup.transform, StripOrbitSegments, StripOrbitRadius, 3f);
+			h.orbitRing = NewRing(h.orbitGroup.transform, StripOrbitSegments, StripOrbitRadius,
+				StripOrbitThickness, StripOrbitFilledShare);
 
 			h.lockGroup = SaUi.Go("TidalLock", areaRect);
 			CenterRect(h.lockGroup);
@@ -190,6 +219,10 @@ namespace SituationalAwareness.UI
 			{
 				case SaMode.Surface:
 				{
+					bool segmented = SaParams.SegmentedDial;
+					h.surfaceSegments.gameObject.SetActive(segmented);
+					h.surfaceTrack.gameObject.SetActive(!segmented);
+
 					// Stellar dive: no discrete sun position makes sense when the
 					// vessel is at or in the star itself, so the track ring turns
 					// danger red instead — the strip has no separate fill element
@@ -197,7 +230,8 @@ namespace SituationalAwareness.UI
 					if (r.BodyIsStar)
 					{
 						h.surfaceTrack.color = SaUi.Danger;
-						h.surfaceSun.gameObject.SetActive(false);
+						SetArcSegments(h.surfaceSegments, 1.0, SaUi.Danger);
+						HideSun(h.surfaceSunHalo, h.surfaceSun);
 						break;
 					}
 					h.surfaceTrack.color = SaUi.PanelEdge;
@@ -206,7 +240,8 @@ namespace SituationalAwareness.UI
 					// being unreliable there.
 					if (r.NearPole)
 					{
-						h.surfaceSun.gameObject.SetActive(false);
+						SetArcSegments(h.surfaceSegments, -1.0, SaUi.Amber);
+						HideSun(h.surfaceSunHalo, h.surfaceSun);
 						break;
 					}
 
@@ -214,11 +249,9 @@ namespace SituationalAwareness.UI
 					double hourAngle = SolarMath.HourAngleDeg(r.DayProgress01);
 					bool isDay = Math.Abs(hourAngle) <= 90.0;
 					double t = isDay ? Mathf.Clamp01((float)((hourAngle + 90.0) / 180.0)) : 0.0;
-					h.surfaceSun.gameObject.SetActive(isDay);
-					if (isDay)
-					{
-						h.surfaceSun.SetPosition(ArcPoint(center, StripSurfaceRadius, 180f - (float)t * 180f), 2.5f);
-					}
+					SetArcSegments(h.surfaceSegments, isDay ? t : -1.0, Lit(r));
+					if (isDay) ShowSun(h.surfaceSunHalo, h.surfaceSun, ArcPoint(center, StripSurfaceRadius, 180f - (float)t * 180f), 2.5f, Lit(r));
+					else HideSun(h.surfaceSunHalo, h.surfaceSun);
 					break;
 				}
 				case SaMode.Orbit:
@@ -231,6 +264,7 @@ namespace SituationalAwareness.UI
 					float elevRad = (float)(r.SunElevationDeg * Mathf.Deg2Rad);
 					float y = Mathf.Clamp(StripSurfaceCenterY + Mathf.Sin(elevRad) * StripSurfaceRadius,
 						StripSurfaceCenterY - StripSurfaceRadius, StripSurfaceCenterY + StripSurfaceRadius);
+					h.lockSun.color = Lit(r);
 					h.lockSun.SetPosition(new Vector2(0f, y), 3f);
 					break;
 				}
@@ -242,6 +276,7 @@ namespace SituationalAwareness.UI
 		public static void BuildTimeline(Handle h, Transform parent)
 		{
 			GameObject wrap = SaUi.Go("Timeline", parent);
+			h.timelineRoot = wrap;
 			VerticalLayoutGroup wrapGroup = SaUi.Vertical(wrap, 0, 2f);
 			// The timeline sits directly in dataCol, which carries no horizontal
 			// padding of its own (dividers must bleed to the true edges), so it
@@ -251,8 +286,10 @@ namespace SituationalAwareness.UI
 
 			RectTransform track = SaUi.Bordered("Track", wrap.transform, SaUi.Inset, SaUi.PanelEdge);
 			SaUi.Size(track.gameObject, -1f, 6f);
+			h.timelineTrack = track.gameObject;
 
 			Image day = SaUi.Panel_("Day", track, SaUi.AmberDim);
+			h.timelineDayImage = day;
 			RectTransform dayRect = day.rectTransform;
 			dayRect.pivot = new Vector2(0f, 0.5f);
 			dayRect.anchorMin = new Vector2(0f, 0f);
@@ -261,13 +298,20 @@ namespace SituationalAwareness.UI
 			dayRect.offsetMax = Vector2.zero;
 			h.timelineDay = dayRect;
 
-			Image cursor = SaUi.Panel_("Cursor", track, SaUi.Amber);
+			Image cursor = SaUi.Panel_("Cursor", track, SaUi.OrbitMarker);
 			RectTransform cursorRect = cursor.rectTransform;
 			cursorRect.pivot = new Vector2(0.5f, 0.5f);
 			cursorRect.anchorMin = new Vector2(0f, 0f);
 			cursorRect.anchorMax = new Vector2(0f, 1f);
 			cursorRect.sizeDelta = new Vector2(2f, 4f);
 			h.timelineCursor = cursorRect;
+
+			// Same height as the track, so switching form moves nothing.
+			GameObject barGo = SaUi.Go("Bar", wrap.transform);
+			SaUi.Size(barGo, -1f, 6f);
+			h.timelineBar = barGo.AddComponent<SaVectorBar>();
+			h.timelineBar.Setup(TimelineSegments, 4f);
+			h.timelineBar.raycastTarget = false;
 
 			GameObject ticks = SaUi.Go("Ticks", wrap.transform);
 			SaUi.Horizontal(ticks, 0, 0);
@@ -285,6 +329,12 @@ namespace SituationalAwareness.UI
 			h.surfaceGroup.SetActive(r.Mode == SaMode.Surface);
 			h.orbitGroup.SetActive(r.Mode == SaMode.Orbit);
 			h.lockGroup.SetActive(r.Mode == SaMode.TidalLock);
+
+			// An open trajectory has no cycle to lay out along the bar, which
+			// would only repeat the ring's single colour.
+			bool showTimeline = r.Mode != SaMode.Orbit || r.OrbitIsClosed;
+			h.timelineRoot.SetActive(showTimeline);
+			h.timelineDivider.SetActive(showTimeline);
 
 			// Uppercased here rather than at each of the three call sites.
 			h.phaseLabel.text = phaseText.ToUpperInvariant();
@@ -309,6 +359,11 @@ namespace SituationalAwareness.UI
 
 		private static void UpdateSurface(Handle h, SaReadout r)
 		{
+			bool segmented = SaParams.SegmentedDial;
+			h.surfaceSegments.gameObject.SetActive(segmented);
+			h.surfaceTrack.gameObject.SetActive(!segmented);
+			h.surfaceFill.gameObject.SetActive(!segmented);
+
 			// Stellar dive: the vessel is at or in the star itself, with no
 			// external light source to cast a day/night arc from. A FULL arc in
 			// danger red says "surrounded by the star", where an empty one would
@@ -316,12 +371,12 @@ namespace SituationalAwareness.UI
 			if (r.BodyIsStar)
 			{
 				h.surfaceFill.color = SaUi.Danger;
-				SetPoints(h.surfaceFill, ArcPoints(new Vector2(0f, -25f), 45f, 180f, 0f));
-				h.surfaceSun.gameObject.SetActive(false);
+				SetPoints(h.surfaceFill, ArcPoints(SurfaceCenter, SurfaceRadius, 180f, 0f));
+				SetArcSegments(h.surfaceSegments, 1.0, SaUi.Danger);
+				HideSun(h.surfaceSunHalo, h.surfaceSun);
 				// No cursor to place: there is no day cycle to track a position
 				// within. The day band itself is harmless left where it is.
-				h.timelineCursor.gameObject.SetActive(false);
-				SetTimeline(h, 0.25f, 0.75f, 0f);
+				SetTimeline(h, r, 0.25f, 0.75f, null);
 				return;
 			}
 			// Near the pole: not dangerous, unlike the stellar dive above, so an
@@ -332,13 +387,12 @@ namespace SituationalAwareness.UI
 			{
 				h.surfaceFill.color = SaUi.Amber;
 				SetPoints(h.surfaceFill, EmptyPoints);
-				h.surfaceSun.gameObject.SetActive(false);
-				h.timelineCursor.gameObject.SetActive(false);
-				SetTimeline(h, 0.25f, 0.75f, 0f);
+				SetArcSegments(h.surfaceSegments, -1.0, SaUi.Amber);
+				HideSun(h.surfaceSunHalo, h.surfaceSun);
+				SetTimeline(h, r, 0.25f, 0.75f, null);
 				return;
 			}
-			h.timelineCursor.gameObject.SetActive(true);
-			h.surfaceFill.color = SaUi.Amber;
+			h.surfaceFill.color = Lit(r);
 
 			double hourAngle = SolarMath.HourAngleDeg(r.DayProgress01);
 			bool isDay = Math.Abs(hourAngle) <= 90.0;
@@ -351,21 +405,57 @@ namespace SituationalAwareness.UI
 			// 180..180 span is a single repeated point, and the round-join discs
 			// would pile up there as a stray dot. Same guard as UpdateOrbit's
 			// shadow arc.
-			if (isDay && t > 0.0)
+			if (!segmented && isDay && t > 0.0)
 			{
-				SetPoints(h.surfaceFill, ArcPoints(new Vector2(0f, -25f), 45f, 180f, 180f - (float)t * 180f));
+				SetPoints(h.surfaceFill, ArcPoints(SurfaceCenter, SurfaceRadius, 180f, 180f - (float)t * 180f));
 			}
 			else
 			{
 				SetPoints(h.surfaceFill, EmptyPoints);
 			}
-			h.surfaceSun.gameObject.SetActive(isDay);
-			if (isDay)
-			{
-				h.surfaceSun.SetPosition(ArcPoint(new Vector2(0f, -25f), 45f, 180f - (float)t * 180f), 4.5f);
-			}
+			SetArcSegments(h.surfaceSegments, isDay ? t : -1.0, Lit(r));
+			if (isDay) ShowSun(h.surfaceSunHalo, h.surfaceSun, ArcPoint(SurfaceCenter, SurfaceRadius, 180f - (float)t * 180f), 4.5f, Lit(r));
+			else HideSun(h.surfaceSunHalo, h.surfaceSun);
 
-			SetTimeline(h, 0.25f, 0.75f, (float)r.DayProgress01);
+			SetTimeline(h, r, 0.25f, 0.75f, (float)r.DayProgress01);
+		}
+
+		/// <summary>Colour of the lit side: the panel's amber, or the local star's
+		/// own when the option is on and it has one.</summary>
+		private static Color Lit(SaReadout r) => r.HasStarTint ? r.StarTint : SaUi.Amber;
+
+		/// <summary>The same for the bottom bar, darkened as AmberDim is to Amber.</summary>
+		private static Color LitDim(SaReadout r)
+		{
+			if (!r.HasStarTint) return SaUi.AmberDim;
+			Color dim = r.StarTint * 0.54f;
+			dim.a = 1f;
+			return dim;
+		}
+
+		/// <summary>Day arc in segments: elapsed ones lit, the rest off. A segment
+		/// lights up when the sun is over its centre, so that neither colour shows
+		/// on the wrong side of the sun. Negative = nothing lit (night).</summary>
+		private static void SetArcSegments(SaVectorSegments arc, double elapsed01, Color lit)
+		{
+			int n = arc.Count;
+			int last = elapsed01 < 0.0 ? -1 : Math.Min(n - 1, (int)(elapsed01 * n + 0.5) - 1);
+			for (int i = 0; i < n; i++) arc.SetSegment(i, i <= last ? lit : SaUi.SegmentOff);
+		}
+
+		private static void ShowSun(SaVectorDot halo, SaVectorDot sun, Vector2 position, float radius, Color color)
+		{
+			halo.gameObject.SetActive(true);
+			sun.gameObject.SetActive(true);
+			halo.SetPosition(position, radius + SunHaloWidth);
+			sun.color = color;
+			sun.SetPosition(position, radius);
+		}
+
+		private static void HideSun(SaVectorDot halo, SaVectorDot sun)
+		{
+			halo.gameObject.SetActive(false);
+			sun.gameObject.SetActive(false);
 		}
 
 		private static void UpdateOrbit(Handle h, SaReadout r)
@@ -385,17 +475,11 @@ namespace SituationalAwareness.UI
 			SetApsis(h.orbitApoapsisTick, h.orbitApoapsisLabel, r.OrbitShowApsides, periapsisDeg + 180f);
 
 			// Same clock as the ring, unrolled from the start of the eclipse. An
-			// open trajectory has no period to unroll: the whole bar shows the
-			// current phase, with no cursor.
-			h.timelineCursor.gameObject.SetActive(r.OrbitIsClosed);
-			if (!r.OrbitIsClosed)
-			{
-				SetTimeline(h, r.PhaseOrbit == SaPhaseOrbit.Eclipse ? 1f : 0f, 1f, 0f);
-				return;
-			}
+			// open trajectory has no period to unroll, and the bar is hidden.
+			if (!r.OrbitIsClosed) return;
 			double shadowFrac = r.OrbitClockShadowHalfRad / Math.PI;
 			double cursorFrac = Wrap01((r.OrbitClockNowRad + r.OrbitClockShadowHalfRad) / (2.0 * Math.PI));
-			SetTimeline(h, (float)shadowFrac, 1f, (float)cursorFrac);
+			SetTimeline(h, r, (float)shadowFrac, 1f, (float)cursorFrac);
 		}
 
 		/// <summary>
@@ -410,7 +494,7 @@ namespace SituationalAwareness.UI
 			int n = ring.Count;
 			if (!r.OrbitIsClosed)
 			{
-				Color whole = r.PhaseOrbit == SaPhaseOrbit.Eclipse ? SaUi.OrbitShadow : SaUi.Amber;
+				Color whole = r.PhaseOrbit == SaPhaseOrbit.Eclipse ? SaUi.OrbitShadow : Lit(r);
 				for (int i = 0; i < n; i++) ring.SetSegment(i, whole);
 				ring.SetPointer(-1);
 				return;
@@ -422,7 +506,7 @@ namespace SituationalAwareness.UI
 			{
 				ring.SetSegment(i, i == current
 					? SaUi.OrbitMarker
-					: Color.Lerp(SaUi.Amber, SaUi.OrbitShadow, ShadowShare(i, n, pitch, r.OrbitClockShadowHalfRad)));
+					: Color.Lerp(Lit(r), SaUi.OrbitShadow, ShadowShare(i, n, pitch, r.OrbitClockShadowHalfRad)));
 			}
 			ring.SetPointer(current);
 		}
@@ -455,28 +539,60 @@ namespace SituationalAwareness.UI
 		{
 			float elevRad = (float)(r.SunElevationDeg * Mathf.Deg2Rad);
 			float y = Mathf.Clamp(-25f + Mathf.Sin(elevRad) * 45f, -30f, 30f);
+			h.lockSun.color = Lit(r);
 			h.lockSun.SetPosition(new Vector2(0f, y), 5f);
 
 			// Bar position from the same hour angle that drives the phase
 			// classification (design doc §5.3): 0 at the subsolar point, 1 at the
 			// antisolar one. Which side is east is the terminator row's job.
 			float frac = Mathf.Clamp01((float)(Math.Abs(r.TidalLockHourAngleDeg) / 180.0));
-			SetTimeline(h, 0f, 0.5f, frac);
+			SetTimeline(h, r, 0f, 0.5f, frac);
 		}
 
-		private static void SetTimeline(Handle h, float dayStart01, float dayEnd01, float cursor01)
+		/// <summary>Bottom bar: the lit stretch, the dark rest and the current
+		/// position, null when there is none to show.</summary>
+		private static void SetTimeline(Handle h, SaReadout r, float dayStart01, float dayEnd01, float? cursorOrNone)
 		{
 			dayStart01 = Mathf.Clamp01(dayStart01);
 			dayEnd01 = Mathf.Clamp01(dayEnd01);
+
+			bool segmented = SaParams.SegmentedDial;
+			h.timelineBar.gameObject.SetActive(segmented);
+			h.timelineTrack.SetActive(!segmented);
+			if (segmented)
+			{
+				SetTimelineBar(h.timelineBar, dayStart01, dayEnd01, cursorOrNone, LitDim(r));
+				return;
+			}
+
+			h.timelineDayImage.color = LitDim(r);
 			h.timelineDay.anchorMin = new Vector2(dayStart01, 0f);
 			h.timelineDay.anchorMax = new Vector2(dayEnd01, 1f);
 			h.timelineDay.offsetMin = Vector2.zero;
 			h.timelineDay.offsetMax = Vector2.zero;
 
-			cursor01 = Mathf.Clamp01(cursor01);
+			h.timelineCursor.gameObject.SetActive(cursorOrNone.HasValue);
+			if (!cursorOrNone.HasValue) return;
+			float cursor01 = Mathf.Clamp01(cursorOrNone.Value);
 			h.timelineCursor.anchorMin = new Vector2(cursor01, 0f);
 			h.timelineCursor.anchorMax = new Vector2(cursor01, 1f);
 			h.timelineCursor.anchoredPosition = Vector2.zero;
+		}
+
+		/// <summary>Segments across a light boundary blend the two colours, as on
+		/// the orbit ring. A dark stretch at the start always fills one segment,
+		/// however short: a brief eclipse would otherwise vanish.</summary>
+		private static void SetTimelineBar(SaVectorBar bar, float dayStart01, float dayEnd01, float? cursorOrNone, Color litColor)
+		{
+			int n = bar.Count;
+			int current = cursorOrNone.HasValue ? Mathf.Min(n - 1, (int)(Mathf.Clamp01(cursorOrNone.Value) * n)) : -1;
+			for (int i = 0; i < n; i++)
+			{
+				float lit = Mathf.Clamp01(Mathf.Min(i + 1, dayEnd01 * n) - Mathf.Max(i, dayStart01 * n));
+				if (i == 0 && dayStart01 > 0f) lit = 0f;
+				bar.SetSegment(i, i == current ? SaUi.OrbitMarker : Color.Lerp(SaUi.OrbitShadowDim, litColor, lit));
+			}
+			bar.SetPointer(current);
 		}
 
 		private static double Wrap01(double f)
@@ -516,14 +632,28 @@ namespace SituationalAwareness.UI
 			return line;
 		}
 
-		private static SaVectorSegments NewSegments(Transform parent, int count, float radius, float thickness)
+		private static SaVectorSegments NewRing(Transform parent, int count, float radius, float thickness, float filledShare)
+		{
+			SaVectorSegments ring = NewSegments(parent);
+			ring.SetupRing(count, radius, thickness, filledShare);
+			return ring;
+		}
+
+		/// <summary>Half circle from sunrise (left) over the top to sunset (right).</summary>
+		private static SaVectorSegments NewArc(Transform parent, int count, Vector2 center, float radius, float thickness)
+		{
+			SaVectorSegments arc = NewSegments(parent);
+			arc.SetupArc(count, center, radius, thickness, 180f, 0f);
+			return arc;
+		}
+
+		private static SaVectorSegments NewSegments(Transform parent)
 		{
 			GameObject go = SaUi.Go("Segments", parent);
 			CenterRect(go);
-			SaVectorSegments ring = go.AddComponent<SaVectorSegments>();
-			ring.Setup(count, radius, thickness);
-			ring.raycastTarget = false;
-			return ring;
+			SaVectorSegments segments = go.AddComponent<SaVectorSegments>();
+			segments.raycastTarget = false;
+			return segments;
 		}
 
 		private static SaVectorDot NewDot(Transform parent, Color color)
