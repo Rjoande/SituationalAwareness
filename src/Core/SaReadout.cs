@@ -80,20 +80,29 @@ namespace SituationalAwareness.Core
 		// SOLAR TIME is on, where exact-position time is available anyway.
 		public double SolarTimeToNextEventSec;
 		public bool SolarNextEventIsSunrise;
+		// Share of the orbital PERIOD spent in light; meaningless, and hidden,
+		// when OrbitIsClosed is false.
 		public double OrbitLitFraction01;
 		public bool NextOrbitEventIsEclipse;
-		// Escape trajectory: the eclipse-transition math is meaningless there, as
-		// the vessel leaves this SoI before any predicted crossing. When true,
-		// TimeToNextEventSec counts down to the SoI change instead (vessel.orbit
-		// .EndUT, the solver's live prediction for the current patch) and
-		// OrbitPeriodSec is forced to infinity, a period that never completes.
+		// Nothing to count down to: the orbit never crosses the shadow (a high sun
+		// angle on the orbit plane, or an orbit around the star itself) and does
+		// not leave this SoI either.
+		public bool OrbitHasNoEvent;
+		// Escape trajectory whose exit from this SoI comes before any shadow
+		// crossing: TimeToNextEventSec counts down to it (vessel.orbit.EndUT, the
+		// solver's live prediction for the current patch).
 		public bool NextOrbitEventIsSoiChange;
-		// Raw in-plane angles for the orbit ring dial (design doc §6.2); frame
-		// convention in OrbitIllumination.Status.
-		public double OrbitThetaNowRad;
-		public double OrbitPhiRad;
+		// False on an escape trajectory: no period, so the ring has no turn to
+		// show and only tells light from shadow.
+		public bool OrbitIsClosed;
+		// Clock angles for the ring dial (design doc §6.2): one turn is one
+		// period, not one lap in space. Convention in OrbitShadow.
+		public double OrbitClockNowRad;
+		public double OrbitClockShadowHalfRad;
+		public double OrbitClockPeriapsisRad;
+		public bool OrbitShowApsides;
 		// Orbital period (design doc §5.1), shown next to the countdown clock;
-		// overridden on an escape trajectory, see NextOrbitEventIsSoiChange.
+		// infinite, and hidden, on an escape trajectory.
 		public double OrbitPeriodSec;
 		public double TerminatorDistanceKm;
 		public double TerminatorDistanceDeg;
@@ -129,6 +138,10 @@ namespace SituationalAwareness.Core
 		// (whose orbitColor stays at its grey default). Already stored at half the
 		// configured icon brightness, so the UI applies it without attenuation.
 		public Color BodyMapColorRaw;
+		// Colour of the local star for the lit part of dial and bar. False when
+		// the option is off or the star is best shown by the panel's own amber.
+		public bool HasStarTint;
+		public Color StarTint;
 
 		// CommNet
 		public SaSignalLevel SignalLevel;

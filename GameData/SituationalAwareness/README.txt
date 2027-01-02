@@ -27,7 +27,10 @@ What it does
   the picture.
 - Multi-star aware: resolves the relevant star for any body, including
   secondary stars, with dedicated handling for flying through a star's
-  atmosphere or orbiting one directly.
+  atmosphere or orbiting one directly. An option (off by default) gives the
+  lit part of the dial the color of the local star; a config node,
+  SA_STAR_COLOR { name = <internal body name>  color = #rrggbb }, sets that
+  color by hand.
 - CommNet signal strength as a stock-styled colored LED, and a Sol counter for
   the local calendar day.
 - Weather (needs EVE volumetric clouds): icon plus state - clear, mostly
@@ -166,12 +169,8 @@ them.
 Future plans
 ------------
 
-- Proper multi-star solar flux.
-- Selectable Sol-counting mode (per-body milestone, JPL-style per-vessel).
-- Smaller polish: retrograde marker on the orbit dial, optional SCANsat
-  timezone overlay, a few cosmetic touches.
-- Switchable alternate skins.
-- RPM/MAS support with a dedicated MFD screen.
+What is planned for the next releases is in the roadmap:
+https://github.com/Rjoande/SituationalAwareness/blob/main/ROADMAP.md
 
 
 Sending logs and screenshots
@@ -225,3 +224,7 @@ Credits
 -------
 
 Author: Rjoande. Built with the help of Claude Code.
+
+The weather reading reimplements a few formulas from Environmental Visual
+Enhancements by LGhassen and contributors (MIT):
+https://github.com/LGhassen/EnvironmentalVisualEnhancements

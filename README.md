@@ -1,4 +1,7 @@
-# Situational Awareness
+![Situational Awareness](https://rjoande.github.io/headers/situational-awareness.jpg)
+
+[![CKAN](https://img.shields.io/badge/CKAN-indexed-3fa34d?labelColor=1b2130)](https://github.com/KSP-CKAN/CKAN-meta/tree/master/SituationalAwareness)
+[![Version](https://img.shields.io/github/v/release/Rjoande/SituationalAwareness?include_prereleases&label=version&labelColor=1b2130&color=f2a541)](https://github.com/Rjoande/SituationalAwareness/releases)
 
 A Kerbal Space Program mod that adds an avionics-style telemetry panel: local time, day/night phase, sun position, atmosphere, and position.
 
@@ -9,7 +12,7 @@ A Kerbal Space Program mod that adds an avionics-style telemetry panel: local ti
 - **Solar time**: true apparent solar time at your exact position (not timezone-quantized like local time), optionally cyclable to the equation of
   time (the real gap between apparent and mean solar time, expressed on that body's own local time scale).
 - **Hull temperature**: thermal-mass-weighted average across every part (the temperature the vessel would settle at if perfectly conductive), colored by the single worst part's ratio to its own max temperature. Catches a localized overheat even when the average stays cool, exactly the readout you want during reentry when the external-temperature row goes uninformative. External temperature, pressure, solar flux, and both live-sensed and fixed-reference gravity round out the environmental picture.
-- **Multi-star aware**: correctly resolves the relevant star for any body, including secondary stars in multi-star systems, with dedicated handling for the edge cases that come with it, like flying through a star's own atmosphere or orbiting a star directly (no eclipse geometry applies there).
+- **Multi-star aware**: correctly resolves the relevant star for any body, including secondary stars in multi-star systems, with dedicated handling for the edge cases that come with it, like flying through a star's own atmosphere or orbiting a star directly (no eclipse geometry applies there). An option in Difficulty Settings (off by default) gives the lit part of the dial the color of the local star, such as red around a red dwarf; if a star comes out wrong, a `SA_STAR_COLOR { name = <internal body name>  color = #rrggbb }` node in any config sets its color.
 - **CommNet signal strength** as a stock-styled colored LED, and a Sol counter for the local calendar day.
 - **Weather** (needs [EVE volumetric clouds](https://github.com/LGhassen/EnvironmentalVisualEnhancements)): a weather section under the dial — icon plus state — reading the sky as CLEAR / MOSTLY CLEAR / CLOUDY / FOG / RAIN / SNOW / THUNDERSTORM / DUST STORM (MOSTLY CLEAR is thin high cloud or a few scattered clouds, CLOUDY is real cloud decks above you). It classifies on what the clouds physically *are* — optical depth, EVE's own particle-render gate, particle fall speed and count, whether the layer can produce lightning — never on layer names, so it works with any volumetrics pack instead of only the ones it was written against. Without EVE installed there is simply no section. Per-body names and icons come from `WeatherFlavor.cfg` (Eve's rain is EXPLODIUM RAIN, a gas giant's electrified deck is a CONVECTIVE STORM; the night sky shows the moons that body actually has), and both are ModuleManager-patchable by planet packs.
 - **Weather forecast**: a line under the state, about precipitation only. A vessel **standing still** gets exact times, read from the cloud map at its own spot for the next six hours: "rain in 40m", "rain imminent", "ends in 14m", "improving", "stable for 6h+". A vessel **on the move** gets the outlook for the area under it (a zone about 5° across) over the next hour, with no times: "isolated showers", "scattered showers", "widespread rain", "stable for 1h+". Too fast for an area to mean anything, the line reads "signal lost"; in the upper atmosphere, "out of range". Where a body's weather systems switch on and off on a schedule, their clocks still speak beyond the map's six hours: "dust storm risk in 1d 4h", "stable for 3d+". Where nothing can be said there is no line. Note that EVE's weather is anchored to the save's universal time, not to local time or the body's day: it is the same in every save, and time warp advances it like everything else. So far the forecast has been checked in game only against Kerbin's rain on JNSQ-Reborn.
@@ -77,11 +80,7 @@ You can switch the report off at any time from the same settings page; SA keeps 
 
 ## Future plans
 
-- **Proper multi-star solar flux.** Currently uses the game's raw `vessel.solarFlux`, which is always computed against the system's root star: for a body orbiting a secondary star in a multi-star system that may be a systematic error.
-- **Selectable Sol-counting mode.** Alongside the current universal Sol 1 at UT 0, an optional per-body "milestone" mode (Sol 0 at the first landing ever on that body) and a JPL-style per-vessel mode (Sol 0 at that specific vessel's own first landing, mirroring real Mars rover mission-day counts).
-- **Smaller polish**: correct marker direction on the orbit dial for retrograde orbits, an optional SCANsat map overlay for timezones, a visual cue distinguishing a timer's local-time base from its UT-based one, and a couple of cosmetic touches (rounded status-chip corners, a subtle LED glow).
-- Switchable alternate skins.
-- **RPM/MAS** support with a dedicated MFD screen.
+What is planned for the next releases is in the [roadmap](ROADMAP.md).
 
 ## Sending logs and screenshots
 
@@ -111,8 +110,12 @@ Please reproduce the problem in a fresh game session first, then quit KSP before
 
 ## License
 
-[MIT](LICENSE).
+The mod is released under the [MIT](LICENSE) license, icons included. The screenshots in `docs/images`, which are not part of the package, are licensed under CC BY-SA 4.0 (see [`docs/images/LICENSE.txt`](docs/images/LICENSE.txt)); only the mod's panel is covered, not the game graphics.
+
+Kerbal Space Program, the Kerbals and all related characters, names, marks and settings belong to their respective owners. They appear here as fan content and are not covered by this license. This project is not affiliated with or endorsed by the owners of Kerbal Space Program.
 
 ## Credits
 
 Author: Rjoande. Built with the help of Claude Code.
+
+The weather reading reimplements a few formulas from [Environmental Visual Enhancements](https://github.com/LGhassen/EnvironmentalVisualEnhancements) by LGhassen and contributors (MIT).

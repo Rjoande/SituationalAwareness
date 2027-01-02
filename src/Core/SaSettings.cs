@@ -53,6 +53,18 @@ namespace SituationalAwareness.Core
 			toolTip = "#LOC_SA_settings_bodyMapColor_tip")]
 		public bool useBodyMapColorForDial;
 
+		/// <summary>Lit part of dial and bottom bar in the colour of the local star
+		/// (StarColor) instead of the panel's amber.</summary>
+		[GameParameters.CustomParameterUI("#LOC_SA_settings_starColor",
+			toolTip = "#LOC_SA_settings_starColor_tip")]
+		public bool useStarColorForDial;
+
+		/// <summary>Day arc and bottom bar drawn in segments, like the orbit ring;
+		/// off brings back continuous lines. The ring itself has no other form.</summary>
+		[GameParameters.CustomParameterUI("#LOC_SA_settings_segmentedDial",
+			toolTip = "#LOC_SA_settings_segmentedDial_tip")]
+		public bool segmentedDial = true;
+
 		/// <summary>
 		/// EXT TEMP, PRESSURE, live GRAVITY and WEATHER stay "???" on a body until
 		/// the matching experiment has been credited there (SaScienceGate). On by
@@ -207,6 +219,30 @@ namespace SituationalAwareness.Core
 					return false;
 				}
 				return HighLogic.CurrentGame.Parameters.CustomParams<SaParams>().useBodyMapColorForDial;
+			}
+		}
+
+		public static bool UseStarColorForDial
+		{
+			get
+			{
+				if (HighLogic.CurrentGame == null)
+				{
+					return false;
+				}
+				return HighLogic.CurrentGame.Parameters.CustomParams<SaParams>().useStarColorForDial;
+			}
+		}
+
+		public static bool SegmentedDial
+		{
+			get
+			{
+				if (HighLogic.CurrentGame == null)
+				{
+					return true;
+				}
+				return HighLogic.CurrentGame.Parameters.CustomParams<SaParams>().segmentedDial;
 			}
 		}
 

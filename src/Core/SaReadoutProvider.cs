@@ -55,6 +55,7 @@ namespace SituationalAwareness.Core
 				? resolvedStar
 				: (Planetarium.fetch != null ? Planetarium.fetch.Sun : FlightGlobals.Bodies[0]);
 			r.StarName = star != null ? CleanDisplayName(star.displayName) : "?";
+			r.HasStarTint = SaParams.UseStarColorForDial && StarColor.TryGet(star, out r.StarTint);
 
 			r.IsStarLocked = SaModeSelector.IsTidalLockedOnStar(body);
 			// Generic "this body does not rotate relative to what it orbits"
@@ -251,53 +252,67 @@ namespace SituationalAwareness.Core
 
 		private static void BuildOrbit(ref SaReadout r, Vessel vessel, CelestialBody body, CelestialBody star)
 		{
-			OrbitIllumination.Status(vessel, body, star, out SaPhaseOrbit phase, out double tToTransition,
-				out bool inEclipseNow, out double thetaNow, out double phi);
-			r.PhaseOrbit = phase;
-			r.OrbitLitFraction01 = OrbitIllumination.LitFraction(vessel, body, star);
-			r.OrbitThetaNowRad = thetaNow;
-			r.OrbitPhiRad = phi;
+			OrbitShadow shadow = OrbitIllumination.Solve(vessel, body, star);
+			r.PhaseOrbit = shadow.InShadow ? SaPhaseOrbit.Eclipse : SaPhaseOrbit.Sunlit;
+			r.OrbitLitFraction01 = shadow.LitFraction01;
+			r.OrbitClockNowRad = shadow.ClockNowRad;
+			r.OrbitClockShadowHalfRad = shadow.ClockShadowHalfRad;
+			r.OrbitClockPeriapsisRad = shadow.ClockPeriapsisRad;
 
-			ComputeOrbitTimer(vessel, tToTransition, inEclipseNow,
-				out r.TimeToNextEventSec, out r.NextOrbitEventIsEclipse, out r.NextOrbitEventIsSoiChange, out r.OrbitPeriodSec);
+			ComputeOrbitTimer(vessel, body, shadow, out r.TimeToNextEventSec, out r.NextOrbitEventIsEclipse,
+				out r.NextOrbitEventIsSoiChange, out r.OrbitHasNoEvent, out r.OrbitPeriodSec);
+			// An elliptical patch that leaves the SoI never completes its turn either.
+			r.OrbitIsClosed = shadow.Closed && !LeavesSoi(vessel);
+			r.OrbitShowApsides = r.OrbitIsClosed && shadow.Eccentricity >= OrbitIllumination.MinEccentricityForApsides;
 		}
 
 		/// <summary>
 		/// Shared by BuildOrbit and the unthrottled TryBuildOrbitTimerFast, so the
-		/// two paths cannot disagree. patchEndTransition == ESCAPE triggers the
-		/// override described on SaReadout.NextOrbitEventIsSoiChange.
+		/// two paths cannot disagree. The next event is whichever comes first
+		/// among entering the shadow, leaving it and leaving the SoI.
 		/// </summary>
-		private static void ComputeOrbitTimer(Vessel vessel, double eclipseTransitionSec, bool inEclipseNow,
-			out double timeToNextEventSec, out bool nextEventIsEclipse, out bool nextEventIsSoiChange, out double orbitPeriodSec)
+		private static void ComputeOrbitTimer(Vessel vessel, CelestialBody body, OrbitShadow shadow,
+			out double timeToNextEventSec, out bool nextEventIsEclipse, out bool nextEventIsSoiChange,
+			out bool noEvent, out double orbitPeriodSec)
 		{
-			if (vessel.orbit.patchEndTransition == Orbit.PatchTransitionType.ESCAPE)
-			{
-				nextEventIsSoiChange = true;
-				nextEventIsEclipse = false;
-				timeToNextEventSec = Math.Max(0.0, vessel.orbit.EndUT - Planetarium.GetUniversalTime());
-				orbitPeriodSec = double.PositiveInfinity;
-				return;
-			}
-
+			timeToNextEventSec = shadow.TimeToTransitionSec;
+			nextEventIsEclipse = !shadow.InShadow;
 			nextEventIsSoiChange = false;
-			timeToNextEventSec = eclipseTransitionSec;
-			nextEventIsEclipse = !inEclipseNow;
-			orbitPeriodSec = vessel.orbit.period;
+			orbitPeriodSec = shadow.Closed ? vessel.orbit.period : double.PositiveInfinity;
+
+			if (LeavesSoi(vessel))
+			{
+				orbitPeriodSec = double.PositiveInfinity;
+				double timeToExitSec = Math.Max(0.0, vessel.orbit.EndUT - Planetarium.GetUniversalTime());
+				if (timeToExitSec <= timeToNextEventSec)
+				{
+					timeToNextEventSec = timeToExitSec;
+					nextEventIsSoiChange = true;
+					nextEventIsEclipse = false;
+				}
+			}
+			noEvent = double.IsInfinity(timeToNextEventSec);
+		}
+
+		private static bool LeavesSoi(Vessel vessel)
+		{
+			return vessel.orbit.patchEndTransition == Orbit.PatchTransitionType.ESCAPE;
 		}
 
 		/// <summary>
 		/// Cheap, unthrottled slice of BuildOrbit for the fast timer refresh:
-		/// OrbitIllumination.Status and the patched-conic fields are O(1), and
-		/// TryResolveStar is cache-backed, so this is safe every physics tick —
+		/// OrbitIllumination.Solve costs some 30 microseconds and allocates nothing,
+		/// and TryResolveStar is cache-backed, so this is safe every frame —
 		/// unlike the full Build(), which walks vessel.parts for HULL TEMP.
 		/// Returns false only when there is no valid orbit context.
 		/// </summary>
 		public static bool TryBuildOrbitTimerFast(Vessel vessel, out double timeToNextEventSec,
-			out bool nextEventIsEclipse, out bool nextEventIsSoiChange, out double orbitPeriodSec, out bool bodyIsStar)
+			out bool nextEventIsEclipse, out bool nextEventIsSoiChange, out bool noEvent, out double orbitPeriodSec, out bool bodyIsStar)
 		{
 			timeToNextEventSec = 0.0;
 			nextEventIsEclipse = false;
 			nextEventIsSoiChange = false;
+			noEvent = false;
 			orbitPeriodSec = 0.0;
 			bodyIsStar = false;
 			if (vessel == null || vessel.mainBody == null) return false;
@@ -309,10 +324,8 @@ namespace SituationalAwareness.Core
 				? resolvedStar
 				: (Planetarium.fetch != null ? Planetarium.fetch.Sun : FlightGlobals.Bodies[0]);
 
-			OrbitIllumination.Status(vessel, body, star, out SaPhaseOrbit _, out double tToTransition,
-				out bool inEclipseNow, out double _, out double _);
-			ComputeOrbitTimer(vessel, tToTransition, inEclipseNow,
-				out timeToNextEventSec, out nextEventIsEclipse, out nextEventIsSoiChange, out orbitPeriodSec);
+			ComputeOrbitTimer(vessel, body, OrbitIllumination.Solve(vessel, body, star),
+				out timeToNextEventSec, out nextEventIsEclipse, out nextEventIsSoiChange, out noEvent, out orbitPeriodSec);
 			return true;
 		}
 

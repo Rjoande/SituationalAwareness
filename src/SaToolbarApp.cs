@@ -33,6 +33,7 @@ namespace SituationalAwareness
 			Core.WeatherClassifier.Reset();
 			Core.SaWeatherFlavor.Reset();
 			Core.SaScienceGate.Reset();
+			Core.StarColor.Reset();
 			toolbarControl = gameObject.AddComponent<ToolbarControl>();
 			toolbarControl.AddToAllToolbars(
 				UI.SaWindow.Open, UI.SaWindow.CloseCurrent,
